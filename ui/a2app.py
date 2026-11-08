@@ -5,26 +5,25 @@ Ensures only one instance runs at a time (Windows mutex + QLocalServer),
 and enables sending messages to an already-running instance.
 """
 
-import os
-import sys
-import json
-import uuid
-import struct
-import logging
-import platform
-import traceback
 import ctypes
 import ctypes.wintypes
+import json
+import logging
+import os
+import platform
+import struct
+import sys
+import traceback
+import uuid
 from ctypes import windll
 from functools import partial
 
-from PySide6 import QtWidgets, QtCore, QtNetwork
+from PySide6 import QtCore, QtNetwork, QtWidgets
 
 ERROR_ALREADY_EXISTS = 0xB7
 
 
 def main():
-    """The main entrypoint for the whole thing."""
     try:
         import a2output
 
@@ -38,8 +37,7 @@ def main():
         app = A2App()
         app.exec()
     # Broad except is expected here!
-    # pylint: disable=broad-except
-    except Exception:
+    except Exception:  # noqa: BLE001
         error_msg = traceback.format_exc().strip()
         print(error_msg)
         this_dir = os.path.abspath(os.path.dirname(__file__))
@@ -279,12 +277,9 @@ class A2App(QSingleApplication):
             self._core.app = self
             self._core.win.show_raise()
 
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             title = 'a2app: Error on "init_a2_win()"!'
-            msg = 'Could not call A2Window! Error:\n%s\nTraceback:%s' % (
-                error,
-                traceback.format_exc().strip(),
-            )
+            msg = f'Could not call A2Window! Error:\n{error}\nTraceback:{traceback.format_exc().strip()}'
             QtWidgets.QMessageBox.critical(None, title, msg + '\n\nPress Ctrl+C to copy this message.')
             raise RuntimeError(msg)
 
