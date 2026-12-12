@@ -289,7 +289,7 @@ class A2Obj:
 
 
 class URLs:
-    """Internet adresses for various things."""
+    """Internet addresses for various things."""
 
     def __init__(self, a2_urls_ahk):
         """
