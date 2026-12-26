@@ -1,10 +1,10 @@
 """
 All things file system paths.
 """
-from pathlib import Path
 
 import os
 import typing
+from pathlib import Path
 
 
 class _PathObj:
@@ -65,7 +65,7 @@ class FileObj(_PathObj):
     """
 
     def __init__(self) -> None:
-        super(FileObj, self).__init__()
+        super().__init__()
         self._ext = None  # type str | None
         self._base = ''
 
@@ -94,12 +94,12 @@ class FileObj(_PathObj):
         return self._base
 
     def _set_name(self, name: str) -> None:
-        super(FileObj, self)._set_name(name)
+        super()._set_name(name)
         self._ext = None
         self._base = ''
 
     def _set_path(self, path: str) -> None:
-        super(FileObj, self)._set_path(path)
+        super()._set_path(path)
         self._ext = None
         self._base = ''
 
@@ -158,8 +158,9 @@ def temp_path(prefix: str = '', ext: str = '') -> str:
     if ext and not ext.startswith('.'):
         ext = '.' + ext
     try_path = None
+    tmp_path = '/tmp/' if os.name == 'posix' else os.environ['TEMP']
     while try_path is None or os.path.exists(try_path):
-        try_path = os.path.join(os.getenv('TEMP', ''), prefix + str(uuid.uuid4()) + ext)
+        try_path = os.path.join(tmp_path, prefix + str(uuid.uuid4()) + ext)
     return try_path
 
 
@@ -180,14 +181,21 @@ def get_file_names(path: str) -> list[str]:
     return [item.name for item in os.scandir(path) if item.is_file()]
 
 
-def iter_types(path, types: list[str] | tuple[str, ...]) -> typing.Iterator[FileObj]:
+def iter_types(path, types: str | list[str] | tuple[str, ...]) -> typing.Iterator[FileObj]:
     """Loop over files of given types in a directory."""
     item = FileObj()
+    if isinstance(types, str):
+        types_ = tuple(types)
+    elif isinstance(types, (tuple, list)):
+        types_ = types
+    else:
+        raise TypeError('types must be given as single `str` or `tuple` or `list` of `str`!')
+
     for this in os.scandir(path):
         if not this.is_file():
             continue
         item._set_path(this.path)
-        if item.is_type(types):
+        if item.is_type(types_):
             yield item
 
 
@@ -215,12 +223,12 @@ def build_dir_map(path: str | Path | list[str | Path] | tuple[str | Path, ...]) 
     """
     paths = [path] if not isinstance(path, (list, tuple)) else path
     dir_map = {}
-    for path in paths:
-        path = os.path.abspath(path)
-        if os.path.isdir(path):
-            dir_map.setdefault(path, [])
-        elif os.path.isfile(path):
-            dir_path, base = os.path.split(path)
+    for this in paths:
+        this = os.path.abspath(this)
+        if os.path.isdir(this):
+            dir_map.setdefault(this, [])
+        elif os.path.isfile(this):
+            dir_path, base = os.path.split(this)
             dir_map.setdefault(dir_path, []).append(base)
     return dir_map
 

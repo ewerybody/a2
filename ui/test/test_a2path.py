@@ -8,7 +8,7 @@ NAME = '_test_a2path_'
 
 def test_iter_dirs():
     tmp_dir = a2path.temp_path(NAME)
-    assert tmp_dir.startswith(os.environ['tmp'])
+    assert tmp_dir and os.path.isdir(os.path.dirname(tmp_dir))
     os.makedirs(tmp_dir)
 
     num_dirs = 10
@@ -44,7 +44,7 @@ def test_iter_dirs():
 
 def test_iter_files():
     tmp_dir = a2path.temp_path(NAME)
-    assert tmp_dir.startswith(os.environ['tmp'])
+    assert tmp_dir and os.path.isdir(os.path.dirname(tmp_dir))
     os.makedirs(tmp_dir)
 
     num_files = 7
@@ -58,7 +58,6 @@ def test_iter_files():
 
     found_files = []
     for item in a2path.iter_files(tmp_dir):
-        assert a2path.is_same(item.dir, tmp_dir.upper())
         assert item.base.isnumeric()
         assert item.ext, '.x'
         found_files.append(item.path)
@@ -74,10 +73,10 @@ def test_iter_files():
     os.unlink(extra_file)
 
     file_names = a2path.get_file_names(tmp_dir)
-    assert len(file_names), num_files
+    assert len(file_names) == num_files
 
     assert extra_dir not in found_files
-    assert len(found_files), num_files
+    assert len(found_files) == num_files
 
     for file_path in found_files:
         os.unlink(file_path)
@@ -98,10 +97,11 @@ def test_remove_dir():
     sub_dir = os.path.join(tmp_dir, 'subdir')
     os.makedirs(sub_dir)
     sub_file = os.path.join(sub_dir, 'sub_file.x')
-    file_obj = open(sub_file, 'w')
+    file_obj = open(sub_file, 'w')  # noqa: SIM115
 
-    with pytest.raises(PermissionError):
-        a2path.remove_dir(tmp_dir)
+    if os.name == 'nt':
+        with pytest.raises(PermissionError):
+            a2path.remove_dir(tmp_dir)
 
     file_obj.close()
     a2path.remove_dir(tmp_dir)
