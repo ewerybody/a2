@@ -3,15 +3,11 @@
 
 ; Tell current time in seconds.
 time_unix() {
-    ; T := A_Now
-    T := A_NowUTC
-    T -= 19700101000000,seconds
-
-    return T
+    Return DateDiff("", 19700101000000, "seconds")
 }
 
 ; Tell current time in miliseconds.
-time_unix_ms(decimals=2) {
+time_unix_ms(decimals:=2) {
     T := time_unix()
     T += A_MSec / 1000
     T := Round(T, decimals)

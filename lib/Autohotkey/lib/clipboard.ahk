@@ -1,96 +1,65 @@
-﻿#Include, <WinClip>
-#Include, <WinClipAPI>
-
-
-clipboard_get(clipWaitTime=0.5) {
-    ; Use the clipboard to get selected text.
-    ;
-    ; Basically stores current clipboard, fires Ctrl+C, gets variable
-    ; from clipboard, restores clipboard and returns variable. Voila!
-
-    wc := new WinClip
-    wc.iCopy(clipWaitTime)
-    selection := wc.iGetText()
-    wc :=
-    return selection
-
-    ; SavedClipboard := ClipboardAll
-    ; clipboard_empty()
-    ; Sleep, 0
-
-    ; ; also watch for the process-executable instead of just window title:
-    ; WinGetClass, Class, A
-    ; WinGet, this_process, ProcessName, ahk_class %Class%
-
-    ; ; Sending `Ctrl+C` in Maya may cause a "scene clipboard save" which can be heavy!
-    ; ; To avoid this we make sure we're not on the main window of Maya.
-    ; if (this_process == "maya.exe")
-    ; {
-    ;     WinGetTitle, this_title, A
-    ;     if (string_startswith(this_title, "Autodesk Maya "))
-    ;         Return ""
-    ; }
-
-    ; ;Send, {Blind}%resetModifiers%^c%restoreModifiers%
-    ; if (this_process == "Photoshop.exe")
-    ; {
-    ;     SetKeyDelay, 20, 20
-    ;     SendEvent, {Ctrl down}^c{Ctrl up}
-    ; }
-    ; Else If Class in PuTTY,ConsoleWindowClass,ytWindow
-    ;     Send, {ENTER}
-    ; Else
-    ;     Send, {Ctrl down}^c{Ctrl up}
-
-    ; If clipWaitTime <>
-    ; {
-    ;     If copyAsText = 0
-    ;         ClipWait, %clipWaitTime%, 1
-    ;     Else
-    ;         ClipWait, %clipWaitTime%
-    ; }
-    ; Sleep,0
-
-    ; Selection := Clipboard
-    ; Clipboard := SavedClipboard
-
-    ; Return Selection
+﻿; Use the clipboard to get selected text.
+; Basically stores current clipboard, fires Ctrl+C, gets variable
+; from clipboard, restores clipboard and returns variable. Voila!
+clipboard_get(clipWaitTime:=0.5) {
+        backup := ClipboardAll()
+        A_Clipboard := ''
+        Send('^c')
+        ClipWait(clipWaitTime)
+        txt := A_Clipboard
+        A_Clipboard := backup
+        return txt
 }
 
-clipboard_paste( byref inputString, sleepTime=50 ) {
-    WinClip.Paste(inputString)
-    ; Use the clipboard to paste given text.
-    ; SavedClipboard := ClipboardAll
-    ; clipboard_empty()
-    ; Clipboard := inputString
-    ; ClipWait, 1
-    ; Send, {Ctrl down}^v{Ctrl up}
-    ; Sleep, 20
-    ; Clipboard := SavedClipboard
+
+; Use the clipboard to paste given text.
+clipboard_paste(input_string) {
+    clip_backup := ClipboardAll()
+    ; Set new data to clipboard
+    A_Clipboard := input_string
+    ; Send the default paste command
+    Send('^v')
+    ; Check repeatedly to see if the clipboard is still open
+    Loop
+        ; If more than 20 tries
+        if (A_Index > 20)
+            ; Stop trying and notify of failure
+            return TrayTip(A_ThisFunc ' failed to restore clipboard contents.')
+        ; Otherwise, wait another 100ms
+        else Sleep(100)
+    ; Stop when clipboard window isn't in use
+    Until !DllCall('GetOpenClipboardWindow', 'Ptr')
+    ; Restore original clipboard contents
+    A_Clipboard := clip_backup
 }
 
+clipboard_paste_and_select(input_string) {
+    clipboard_paste(input_string)
+    Send("+{Left " StrLen(input_string) "}")
+}
+
+; Parse lines in clipboard, return list of existing file paths.
 clipboard_get_files() {
-    ; Parse lines in clipboard, return list of existing file paths.
     files := []
-    for i, line in StrSplit(Clipboard, "`r`n")
+    for i, line in StrSplit(A_Clipboard, "`r`n")
     {
         if string_startswith(line, "//")
             continue
         if FileExist(line)
             files.push(line)
     }
-    if (files.length())
+    if (files.length)
         return files
 }
 
+; make sure the clipboard is empty
 clipboard_empty() {
-    ; make sure the clipboard is empty
-    Loop, 10
+    Loop 10
     {
-        if (Clipboard == "")
+        if (A_Clipboard == "")
             return
-        Clipboard := ""
-        Sleep, 20
+        A_Clipboard := ""
+        Sleep 20
     }
-    MsgBox, Could not empty the clipboard after 10 tries :/ (clipboard: "%clipboard%")
+    a2dlg_error("Could not empty the clipboard after 10 tries :/ (clipboard: '" . A_Clipboard . "'')")
 }

@@ -17,8 +17,9 @@ A hotkey configuration can have a lot of stuff to it:
 
 """
 
-from a2qt import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
+import a2log
 import a2uic
 import a2core
 import a2ctrl.connect
@@ -29,7 +30,7 @@ from a2widget.a2hotkey.hotkey_common import Vars, SEND_MODES, strip_mode
 from a2widget.a2more_button import A2MoreButton
 
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 
 class Draw(DrawCtrl):
@@ -208,7 +209,7 @@ class Edit(EditCtrl):
 
 
 def hotkey_help():
-    a2 = a2core.A2Obj.inst()
+    a2 = a2core.get()
     a2util.surf_to(a2.urls.helpHotkey)
 
 

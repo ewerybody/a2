@@ -4,13 +4,14 @@ a2ctrl - basic functionality for all the a2element building blocks
 import os
 import sys
 import traceback
-from importlib import reload, import_module
+from importlib import import_module
 
+import a2log
 import a2core
 from a2ctrl.icons import Ico, Icons
 
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 NO_DRAW_TYPES = ['exit', 'include', 'init']
 ELEMENTS_PACKAGE = 'a2element'
 LOCAL_ELEMENT_ID = 'a2_local_element'
@@ -183,16 +184,17 @@ def assemble_settings(module_key, cfg_list, db_dict, module_path=None):
     """
     Get user settings from a modules elements.
     """
-    import a2util, a2mod
+    import a2util
+    import a2mod
 
-    a2obj = a2core.A2Obj.inst()
+    a2obj = a2core.get()
     module_user_cfg = a2obj.db.get(a2mod.USER_CFG_KEY, module_key) or {}
     for element_cfg in cfg_list:
         # get configs named db entry of module or None
         cfg_name = a2util.get_cfg_default_name(element_cfg)
         user_cfg = module_user_cfg.get(cfg_name, {})
         # pass if there is an 'enabled' entry and it's False
-        if not get_cfg_value(element_cfg, user_cfg, 'enabled', default=True):
+        if element_cfg.get('disablable', True) and not get_cfg_value(element_cfg, user_cfg, 'enabled', default=True):
             continue
 
         if module_path is None and element_cfg['typ'] == LOCAL_ELEMENT_ID:

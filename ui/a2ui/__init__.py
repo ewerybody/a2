@@ -1,22 +1,25 @@
 """
 a2ui - Setup User Interface for an Autohotkey runtime.
 """
+
 import os
 import time
 from functools import partial
 
+import a2log
 import a2uic
 import a2dev
+import a2dev.ui
 import a2core
 import a2util
 import a2mod
-import a2style
+import a2theme
 
 import a2widget.tools
 import a2ui.module_cfg
-from a2qt import QtGui, QtCore, QtWidgets
+from PySide6 import QtGui, QtCore, QtWidgets
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 RESTART_DELAY = 300
 RUNTIME_WATCH_INTERVAL = 1000
 DEFAULT_WIN_SIZE = (700, 480)
@@ -66,7 +69,7 @@ class A2Window(QtWidgets.QMainWindow):
             widget = QtWidgets.QWidget(self)
             layout = QtWidgets.QVBoxLayout(widget)
             label = QtWidgets.QLabel()
-            label.setAlignment(QtCore.Qt.AlignCenter)
+            label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
             label.setPixmap(Icons.a2tinted.pixmap(256))
             layout.addWidget(label)
             self.setCentralWidget(widget)
@@ -90,9 +93,7 @@ class A2Window(QtWidgets.QMainWindow):
         thread = self._run_thread('UpdatesChecker', UpdatesChecker)
         thread.fetched.connect(self._on_updates)
 
-        log.info('A2Window initialised! (%.3fs)', time.process_time())
-
-        QtCore.QTimer(self).singleShot(5000, self.a2.db_check)
+        log.info('A2Window initialized! (%.3fs)', time.process_time())
 
     def _setup_ui(self):
         from a2ui import a2design_ui
@@ -137,7 +138,9 @@ class A2Window(QtWidgets.QMainWindow):
         self.ui.actionExplore_to.setIcon(Icons.folder)
 
         _make_url_action(self.ui.actiona2_on_github, self.a2.urls.help, Icons.a2help)
-        _make_url_action(self.ui.actionAbout_Autohotkey, self.a2.urls.ahk, Icons.autohotkey)
+        _make_url_action(
+            self.ui.actionAbout_Autohotkey, self.a2.urls.ahk, Icons.autohotkey
+        )
 
         self.ui.actionAbout_a2.triggered.connect(self.about)
         self.ui.actionAbout_a2.setIcon(Icons.a2)
@@ -152,15 +155,23 @@ class A2Window(QtWidgets.QMainWindow):
         self.ui.actionExit_a2ui.setIcon(Icons.clear)
         self.ui.actionRefresh_UI.triggered.connect(self.load_runtime_and_ui)
 
-        _make_url_action(self.ui.action_report_bug, self.a2.urls.report_bug, Icons.github)
-        _make_url_action(self.ui.action_report_sugg, self.a2.urls.report_sugg, Icons.github)
+        _make_url_action(
+            self.ui.action_report_bug, self.a2.urls.report_bug, Icons.github
+        )
+        _make_url_action(
+            self.ui.action_report_suggestion,
+            self.a2.urls.report_suggestion,
+            Icons.github,
+        )
 
         self.ui.actionNew_Module_Dialog.triggered.connect(self.create_new_module)
         self.ui.actionNew_Module_Dialog.setIcon(Icons.folder_add)
         self.ui.actionCreate_New_Element.triggered.connect(self.create_new_element)
         self.ui.actionCreate_New_Element.setIcon(Icons.folder_add)
         self.ui.actionBuild_A2_Package.triggered.connect(a2dev.build_package)
-        self.ui.actionSet_a2_Version.triggered.connect(partial(a2dev.call_version_bump_dialog, self))
+        self.ui.actionSet_a2_Version.triggered.connect(
+            partial(a2dev.ui.call_version_bump_dialog, self)
+        )
 
         self.ui.actionUnload_a2_Runtime.triggered.connect(self.shut_down_runtime)
         self.ui.actionUnload_a2_Runtime.setIcon(Icons.a2x)
@@ -170,7 +181,9 @@ class A2Window(QtWidgets.QMainWindow):
         self.ui.menuMain.aboutToShow.connect(self._set_runtime_actions_vis)
 
         self.ui.menuDev.aboutToShow.connect(self.on_dev_menu_build)
-        self.ui.menuRollback_Changes.aboutToShow.connect(self.mod_cfg.build_rollback_menu)
+        self.ui.menuRollback_Changes.aboutToShow.connect(
+            self.mod_cfg.build_rollback_menu
+        )
         self.ui.menuRollback_Changes.setIcon(Icons.rollback)
         self.ui.actionRevert_Settings.triggered.connect(self.mod_cfg.revert)
         self.ui.actionRevert_Settings.setIcon(Icons.rollback)
@@ -190,28 +203,36 @@ class A2Window(QtWidgets.QMainWindow):
         self.ui.actionHelp_on_Module.triggered.connect(self.module_view.help)
         self.ui.actionHelp_on_Module.setIcon(Icons.help)
 
-        _make_url_action(self.ui.actionChat_on_Gitter, self.a2.urls.gitter, Icons.gitter)
-        _make_url_action(self.ui.actionChat_on_Telegram, self.a2.urls.telegram, Icons.telegram)
+        _make_url_action(
+            self.ui.actionChat_on_Gitter, self.a2.urls.gitter, Icons.gitter
+        )
+        _make_url_action(
+            self.ui.actionChat_on_Telegram, self.a2.urls.telegram, Icons.telegram
+        )
 
         self.ui.actionInspect_UI.triggered.connect(self._inspect_ui)
         self.ui.menuUpdates.menuAction().setVisible(False)
 
         self.ui.menuHelp.aboutToShow.connect(self._on_help_menu_show)
-        _make_url_action(self.ui.action_updates, self.a2.urls.latest_release, Icons.github)
-        _make_url_action(self.ui.action_update_a2, self.a2.urls.latest_release, Icons.github)
+        _make_url_action(
+            self.ui.action_updates, self.a2.urls.latest_release, Icons.github
+        )
+        _make_url_action(
+            self.ui.action_update_a2, self.a2.urls.latest_release, Icons.github
+        )
 
     def _setup_shortcuts(self):
         Qt = QtCore.Qt
         scroll_area = self.module_view.ui.a2scroll_area
 
         for keys, parent, func in (
-            (Qt.Key_Escape, self, self.escape),
+            (Qt.Key.Key_Escape, self, self.escape),
             ('Ctrl+Enter', self, self.edit_submit),
             ('Ctrl+Return', self, self.edit_submit),
             ('Ctrl+S', self, self.edit_submit),
-            (Qt.Key_Home, scroll_area, self.scroll_to_start),
-            (Qt.Key_End, scroll_area, self.scroll_to_end),
-            (Qt.Key_F1, self, self.module_view.help),
+            (Qt.Key.Key_Home, scroll_area, self.scroll_to_start),
+            (Qt.Key.Key_End, scroll_area, self.scroll_to_end),
+            (Qt.Key.Key_F1, self, self.module_view.help),
         ):
             shortcut = QtGui.QShortcut(parent)
             shortcut.setKey(QtGui.QKeySequence(keys))
@@ -235,7 +256,7 @@ class A2Window(QtWidgets.QMainWindow):
         self.ui.menuDev.menuAction().setVisible(self.a2.dev_mode)
         self.ui.menuModule.menuAction().setVisible(self.mod is not None)
 
-    def _module_selected(self, module_list):
+    def _module_selected(self, module_list: list[a2mod.Mod]):
         self.selected = module_list
         self.num_selected = len(module_list)
         if self.num_selected == 1:
@@ -324,7 +345,9 @@ class A2Window(QtWidgets.QMainWindow):
         # create a default geometry
         scale = self.style.get('scale', 1)
         geometry = self.geometry()
-        geometry.setSize(QtCore.QSize(DEFAULT_WIN_SIZE[0] * scale, DEFAULT_WIN_SIZE[1] * scale))
+        geometry.setSize(
+            QtCore.QSize(DEFAULT_WIN_SIZE[0] * scale, DEFAULT_WIN_SIZE[1] * scale)
+        )
         # set to center of active screen
         screen = a2widget.tools.get_screen(geometry)
         geometry.moveCenter(screen.geometry().center())
@@ -344,11 +367,11 @@ class A2Window(QtWidgets.QMainWindow):
         # restore the window from minimized state
         state = self.windowState()
         try:
-            if state == QtCore.Qt.WindowMinimized:
-                self.setWindowState(QtCore.Qt.WindowActive)
+            if state == QtCore.Qt.WindowState.WindowMinimized:
+                self.setWindowState(QtCore.Qt.WindowState.WindowActive)
             elif state not in QtCore.Qt.WindowState:
-                self.setWindowState(QtCore.Qt.WindowActive)
-        except TypeError as error:
+                self.setWindowState(QtCore.Qt.WindowState.WindowActive)
+        except TypeError:
             if QtCore.__version_info__ < (6, 4):
                 raise TypeError(
                     f'Update PySide! (yours: {QtCore.__version__}, need: 6.4)'
@@ -378,7 +401,7 @@ class A2Window(QtWidgets.QMainWindow):
                 log.debug('Exiting Module edit mode!')
             self.module_view.draw_mod()
         else:
-            log.info('Exiting a2 Ui! okithxbye')
+            log.info('Exiting a2 Ui! OkiThxBye')
             self.close()
 
     def explore_mod(self):
@@ -394,25 +417,27 @@ class A2Window(QtWidgets.QMainWindow):
         a2util.explore(self.a2.paths.data)
 
     def closeEvent(self, event):
-        win_geom_str = self.saveGeometry().toBase64().data().decode()
-        self.a2.db.set(
-            'windowprefs',
-            {'splitter': self.ui.splitter.sizes(), 'geometry': win_geom_str},
-        )
+        win_geom_bytes = self.saveGeometry().toBase64().data()
+        if isinstance(win_geom_bytes, bytes):
+            win_geom_str = win_geom_bytes.decode()
+            self.a2.db.set(
+                'windowprefs',
+                {'splitter': self.ui.splitter.sizes(), 'geometry': win_geom_str},
+            )
         self.a2.db.set('last_selected', [m.key for m in self.selected])
 
-        from a2qt import shiboken
+        from shiboken6 import Shiboken
 
         for thread in self._threads.values():
             if thread is None:
                 continue
-            if not shiboken.isValid(thread):
+            if not Shiboken.isValid(thread):
                 continue
             thread.requestInterruption()
             tries = 10
             while thread.isRunning():
                 if tries < 15:
-                    log.debug(f'Wating for thread: {thread}')
+                    log.debug(f'Waiting for thread: {thread}')
                 tries -= 1
                 if not tries:
                     log.error(f'Thread NOT stopped: {thread}')
@@ -443,7 +468,7 @@ class A2Window(QtWidgets.QMainWindow):
         self._scroll_anim.setEndValue(end)
         self._scroll_anim.setDuration(duration)
         self._scroll_anim.setLoopCount(1)
-        self._scroll_anim.setEasingCurve(QtCore.QEasingCurve.InOutCubic)
+        self._scroll_anim.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
         self._scroll_anim.start()
 
     def create_new_element(self):
@@ -477,14 +502,14 @@ class A2Window(QtWidgets.QMainWindow):
             self._style = self.rebuild_css()
         return self._style
 
-    def rebuild_css(self, user_scale=None) -> a2style.A2StyleBuilder:
+    def rebuild_css(self, user_scale=None) -> a2theme.A2StyleBuilder:
         if user_scale is None:
             user_scale = self.a2.db.get('ui_scale') or 1.0
         else:
             self.a2.db.set('ui_scale', user_scale)
 
         if self._style is None:
-            self._style = a2style.A2StyleBuilder(self.a2.db.get('ui_theme'))
+            self._style = a2theme.A2StyleBuilder(self.a2.db.get('ui_theme'))
 
         css_template = self._style.get_style(user_scale)
         self.app.setStyleSheet(css_template)
@@ -613,7 +638,8 @@ class RuntimeCallThread(QtCore.QThread):
     def run(self):
         self.msleep(RESTART_DELAY)
 
-        args = []
+        a2 = a2core.get()
+        args = [os.path.join(a2.paths.data, a2core.ENTRYPOINT_FILENAME)]
         if self._args is None:
             pass
         elif isinstance(self._args, str):
@@ -623,8 +649,10 @@ class RuntimeCallThread(QtCore.QThread):
         else:
             raise TypeError('Unable to handle arguments type "%s"' % type(self._args))
 
-        a2 = a2core.A2Obj.inst()
-        _retval, _pid = a2util.start_process_detached(a2.paths.a2exe, args, working_dir=a2.paths.a2)
+        # _retval, _pid = a2util.start_process_detached(a2.paths.a2exe, args, working_dir=a2.paths.a2)
+        _retval, _pid = a2util.start_process_detached(
+            a2.paths.autohotkey, args, working_dir=a2.paths.lib
+        )
 
 
 class WinTitleUpdater(QtCore.QThread):
@@ -653,11 +681,13 @@ class WinTitleUpdater(QtCore.QThread):
             self.change.emit(f'{self._win_title} - {TITLE_OFFLINE}')
 
     def _build_title_base(self):
-        a2 = a2core.A2Obj.inst()
+        a2 = a2core.get()
         if os.path.isdir(a2.paths.git):
             import a2ahk
 
-            self._win_title = a2ahk.get_variables(a2.paths.a2_config).get('a2_title', a2core.NAME)
+            self._win_title = a2ahk.get_variables(a2.paths.a2_config).get(
+                'a2_title', a2core.NAME
+            )
         else:
             self._win_title = a2core.NAME
 

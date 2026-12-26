@@ -1,23 +1,25 @@
 """
 Functionality all around managing the Autohotkey runtime of a2.
 """
+
 import os
 import enum
 import subprocess
 
 import a2ahk
+import a2log
 import a2core
 import a2path
 import a2util
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 A2_DATA = '%a2data%'
 PACKAGE_LIB = '.lib'
 EDIT_DISCLAIMER = a2core.EDIT_DISCLAIMER
 ERROR_DUP_VALUE = 'Value name already collected!!\n  module: %s\n  value name: %s'
-ERROR_EMPTYNAME = 'Empty variable name!!\n  module: %s\n  value name: %s'
-
+ERROR_EMPTY_NAME = 'Empty variable name!!\n  module: %s\n  value name: %s'
+SCOPE_PREFIX = '\n#HotIf'
 
 class Scope:
     glob = '0'
@@ -34,17 +36,46 @@ class IncludeType(enum.Enum):
     exit = 6
 
 
+class _Collection(object):
+    def __init__(self, a2_instance=None):
+        if a2_instance is None:
+            self.a2 = a2core.get()
+        else:
+            self.a2 = a2_instance
+        self.name = ''
+
+    def write(self):
+        path = os.path.join(self.a2.paths.includes, self.name + a2ahk.EXTENSION)
+        a2util.write_utf8(path, self._get_final_content())
+
+    def gather(self, mod):
+        """To collect the needed data from a module."""
+        raise NotImplementedError
+
+    def get_content(self):
+        """Creates the AHK code out of the collected data."""
+        raise NotImplementedError
+
+    @property
+    def has_content(self):
+        """To return if there is anything to write before assembling at all"""
+        raise NotImplementedError
+
+    def _get_final_content(self):
+        return EDIT_DISCLAIMER.format(self.name, self.get_content())
+
+
 class IncludeDataCollector(object):
     def __init__(self):
-        self.a2 = a2core.A2Obj.inst()
+        self.a2 = a2core.get()
         self.a2.fetch_modules()
 
-        self.variables = None
-        self.includes = None
-        self.hotkeys = None
-        self.init = None
-        self.source_libs = None
-        self.exit = None
+        self.variables: None | _Collection = None
+        self.includes: None | _Collection = None
+        self.hotkeys: None | HotkeysCollection = None
+        self.init: None | _Collection = None
+        self.source_libs: None | _Collection = None
+        self.exit: None | _Collection = None
 
     def collect(self):
         mod_settings = self.a2.db.tables()
@@ -61,8 +92,8 @@ class IncludeDataCollector(object):
             if self.source_libs:
                 self.source_libs.gather(source)
 
-            for modname in enabled_modules:
-                mod = source.mods.get(modname)
+            for mod_name in enabled_modules:
+                mod = source.mods.get(mod_name)
                 if mod is None:
                     continue
 
@@ -84,8 +115,7 @@ class IncludeDataCollector(object):
         self.a2.paths.set_data_path(self.a2.paths.data)
 
     @property
-    def collections(self):
-        # type: () -> list[None | _Collection]
+    def collections(self) -> list[None | _Collection]:
         """
         Collections per module.
         A property to be dynamically fillable.
@@ -119,35 +149,6 @@ class IncludeDataCollector(object):
         self.get_exit()
 
 
-class _Collection(object):
-    def __init__(self, a2_instance=None):
-        if a2_instance is None:
-            self.a2 = a2core.A2Obj.inst()
-        else:
-            self.a2 = a2_instance
-        self.name = ''
-
-    def write(self):
-        path = os.path.join(self.a2.paths.includes, self.name + a2ahk.EXTENSION)
-        a2util.write_utf8(path, self._get_final_content())
-
-    def gather(self, mod):
-        """To collect the needed data from a module."""
-        raise NotImplementedError
-
-    def get_content(self):
-        """Creates the AHK code out of the collected data."""
-        raise NotImplementedError
-
-    @property
-    def has_content(self):
-        """To return if there is anything to write before assembling at all"""
-        raise NotImplementedError
-
-    def _get_final_content(self):
-        return EDIT_DISCLAIMER % self.name + self.get_content()
-
-
 class VariablesCollection(_Collection):
     def __init__(self, a2obj_instance=None):
         super(VariablesCollection, self).__init__(a2obj_instance)
@@ -160,7 +161,7 @@ class VariablesCollection(_Collection):
                 log.error(ERROR_DUP_VALUE, mod.name, var_name)
                 continue
             if not var_name:
-                log.error(ERROR_EMPTYNAME, mod.name, var_name)
+                log.error(ERROR_EMPTY_NAME, mod.name, var_name)
                 continue
             self._data[var_name] = (value, mod.key)
 
@@ -220,7 +221,7 @@ class IncludesCollection(_Collection):
                 self.include_paths.append(os.path.join(include_dir, include))
 
     def get_content(self):
-        return '\n'.join(['#include %s' % p for p in self.include_paths])
+        return '#include ..\n' + '\n'.join(['#include %s' % p for p in self.include_paths])
 
     @property
     def has_content(self):
@@ -260,45 +261,52 @@ class HotkeysCollection(_Collection):
                             continue
                         self.hotkeys_global.setdefault(key, []).append((command, mod))
 
-                # '1' & '2' are include/exclude scopes
-                # gather per type (0) hotkeys (1) and commands (2)
                 else:
-                    scopes, hotkeys, command = hotkey_data
-                    if not command:
-                        continue
-                    for scope_string in scopes:
-                        # make sure there is a hotkey dict for this scope
-                        self._scope_types[scope_type].setdefault(scope_string, {})
-                        # now append the command under hotkeys
-                        for key in iter_str_or_list(hotkeys):
-                            if not key:
-                                continue
-                            self._scope_types[scope_type][scope_string].setdefault(key, []).append(
-                                (command, mod)
-                            )
+                    self._gather_scoped(scope_type, hotkey_data, mod)
+
+    def _gather_scoped(self, scope_type, hotkey_data, mod):
+        """
+        '1' & '2' are include/exclude scopes.
+        Gather per type (0) hotkeys (1) and commands (2).
+        """
+        scopes, hotkeys, command = hotkey_data
+        if not command:
+            return
+
+        # assemble the parts
+        win_func = 'WinActive("'
+        bool_op = 'OR'
+        if scope_type is Scope.excl:
+            win_func = f'!{win_func}'
+            bool_op = 'AND'
+        end = '")'
+        joiner = f'{end} {bool_op} {win_func}'
+        scope_string = f'{SCOPE_PREFIX} {win_func}{joiner.join(scopes)}{end}'
+
+        # make sure there is a hotkey dict for this scope
+        self._scope_types[scope_type].setdefault(scope_string, {})
+        # now append the command under hotkeys
+        for key in iter_str_or_list(hotkeys):
+            if not key:
+                continue
+            self._scope_types[scope_type][scope_string].setdefault(key, []).append((command, mod))
+
 
     def get_content(self):
-        scope_modes = {Scope.incl: '#IfWinActive', Scope.excl: '#IfWinNotActive'}
-
         # write global hotkey text
-        content = scope_modes[Scope.incl] + ',\n'
+        content = f'{SCOPE_PREFIX}\n'
         content += self._create_hotkey_code(self.hotkeys_global)
         # write the scoped stuff
         for mode, scope_dict in self._scope_types.items():
             for scope, hotkey_data in scope_dict.items():
-                content += '\n%s, %s\n' % (scope_modes[mode], scope)
+                content += f'{scope}\n'
                 content += self._create_hotkey_code(hotkey_data)
 
         return content
 
     @property
     def has_content(self):
-        return any(
-            [
-                d != {}
-                for d in [self.hotkeys_global, self.hotkeys_scope_incl, self.hotkeys_scope_excl]
-            ]
-        )
+        return any([d != {} for d in [self.hotkeys_global, self.hotkeys_scope_incl, self.hotkeys_scope_excl]])
 
     @staticmethod
     def _create_hotkey_code(hotkey_data):
@@ -309,7 +317,7 @@ class HotkeysCollection(_Collection):
             command_code = '\n\t'.join(cmd for cmd, _ in commands)
             # to gather more than 1 command in a code block
             if '\n' in command_code:
-                code += '\n\t' + command_code.replace('\n', '\n\t') + '\nreturn\n'
+                code += '{\n ' + command_code.replace('\n', '\n ') + '\n}\n'
             # or just inline
             else:
                 code += command_code + '\n'
@@ -378,8 +386,9 @@ class SourceLibsCollection(_Collection):
         self.name = 'source_libs'
         self.includes = []
 
-    def gather(self, source):
-        lib_path = os.path.join(source.path, PACKAGE_LIB)
+    def gather(self, mod):
+        """Gather modsource libraries. `mod` is a module source package here!"""
+        lib_path = os.path.join(mod.path, PACKAGE_LIB)
         if not os.path.isdir(lib_path):
             return
         names = [i.name for i in a2path.iter_types(lib_path, a2ahk.EXTENSION)]
@@ -398,7 +407,7 @@ class SourceLibsCollection(_Collection):
         return self.includes != []
 
 
-def collect_includes(specific=None):
+def collect_includes(specific=None) -> IncludeDataCollector:
     """
     :rtype: IncludeDataCollector
     """
@@ -467,7 +476,7 @@ def _get_hidden_process_startup_nfo():
 
 def kill_a2_process():
     """
-    Deprecated. Keping for emergency reasons.
+    Deprecated. Keeping for emergency reasons.
     a2 runtime can now deal with a "--shutdown" argument!
 
     Find and kill Autohotkey processes that run a2.ahk.
@@ -495,14 +504,14 @@ def get_a2_runtime_pid():
     :return: PID string of an Autohotkey process running a2.
     :rtype: str
     """
-    wmicout = subprocess.check_output(
+    wmic_out = subprocess.check_output(
         f'wmic process where name="{a2ahk.EXECUTABLE_NAME}" ' 'get ProcessID,CommandLine',
         startupinfo=_get_hidden_process_startup_nfo(),
         stderr=subprocess.STDOUT,
     )
-    wmicout = str(wmicout).split('\\r\\r\\n')
+    wmic_out = str(wmic_out).split('\\r\\r\\n')
 
-    for line in wmicout[1:-1]:
+    for line in wmic_out[1:-1]:
         if a2ahk.EXECUTABLE_NAME in line.lower():
             cmd, pid = line.rsplit(maxsplit=1)
             if cmd.endswith('a2.ahk') or cmd.endswith('a2.ahk"'):

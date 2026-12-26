@@ -1,105 +1,128 @@
-; a2 - modular Autohotkey script envirionment
-; main file! This gathers all the runtime resources
+; a2 - Modular Autohotkey script environment.
+; Main file! This gathers all the runtime resources.
 #SingleInstance force
-#Persistent
-#NoTrayIcon
+Persistent
 
-#include <ahk_functions>
-#include <SQLiteDB>
+#include <path>
+#include <string>
+#include <msgbox>
+#include <cursor>
+#Include <a2icon>
+#include <a2tip>
+#include <a2log>
+#include <python>
+#include <explorer>
+#include <windows>
 
-#include lib\a2_core.ahk
-#include lib\a2_config.ahk
-#include lib\a2_globals.ahk
-#include lib\a2_urls.ahk
-#include lib\a2_exceptions.ahk
-#include lib\a2_user_data.ahk
+#include a2core.ahk
+#include a2_config.ahk
+#include a2_globals.ahk
+#include a2_urls.ahk
+#include a2_exceptions.ahk
+#include a2_user_data.ahk
 
 ; build essential paths and objects
 root_dir := path_dirname(A_ScriptDir) "\"
 data_dir := a2_get_user_data_path(root_dir)
-global a2 := new A2Core_Class(data_dir)
+global a2 := _a2_core_get(data_dir)
 a2.cfg := a2_get_user_config(data_dir)
-SetWorkingDir % a2.paths.a2
+global A2Icons
+SetWorkingDir a2.paths.a2
 
 _a2_check_arguments()
 _a2_build_tray_menu(a2_title)
 
-if !a2.cfg.no_startup_tooltip
+if !a2.cfg.get("no_startup_tooltip", 0)
     a2tip(a2_title)
 
-if a2.cfg.auto_reload
-    SetTimer, _a2_check_changes, 1000
+if a2.cfg.get("auto_reload", 1)
+    SetTimer _a2_check_changes, 1000
 
-OnExit("a2ui_exit")
-OnError("a2_on_runtime_exception")
+OnExit(a2ui_exit)
+OnError(a2_on_runtime_exception)
 
-; Finally the user data includes. Happening in the end
-; so the top of this main script is executed before first Return.
-#include *i _ user_data_include
-Return ; -----------------------------------------------------------------------
+; TODO: make this depending on user-settings!
+if windows_is_dark()
+    windows_set_theme(mode := 1)
 
-a2ui() {
-    tt_text := "Calling a2 ui ..."
-    a2tip(tt_text)
+
+a2ui(*) {
+    a2tip("Calling a2 ui ...")
     a2_win_id := WinExist("a2 ahk_class Qt623QWindowIcon ahk_exe pythonw.exe")
-    if (a2_win_id)
-        WinActivate, ahk_id %a2_win_id%
-    else {
-        ui_starter := path_join(a2.paths.a2, "a2ui.exe")
-        Run, "%ui_starter%"
+    if (a2_win_id) {
+        WinActivate "ahk_id " a2_win_id
+        return
     }
+
+    show_console := false
+    if show_console
+        py_exe := path_join(a2.paths.ui, "python.exe")
+    else
+        py_exe := path_join(a2.paths.ui, "pythonw.exe")
+
+    if !FileExist(py_exe) {
+        if show_console
+            py_exe := python_get_console_path()
+        else
+            py_exe := python_get_path()
+    }
+    if !FileExist(py_exe) {
+        a2dlg_error("There is no Python runtime to execute the UI with!`n", "a2UI Startup Error")
+        Return
+    }
+
+    ui_script := path_join(a2.paths.ui, "a2app.py")
+    Run('"' py_exe '" "' ui_script '"', a2.paths.ui)
 }
 
-a2ui_help() {
-    Run, %a2_help%
+a2ui_help(*) {
+    Run a2_help
 }
 
-a2ui_reload() {
+a2ui_reload(*) {
     Reload
 }
 
-a2ui_exit() {
+a2ui_exit(*) {
     exit_func := "a2_exit_calls"
-    if IsFunc(exit_func)
+    if IsObject(exit_func)
         %exit_func%()
     ExitApp
 }
-_a2ui_exit() {
-    ExitApp
-}
 
-a2_explore() {
+a2_explore(*) {
     ; Open the a2 root directory in the file browser.
     explorer_show(a2.paths.a2)
 }
 
 _a2_check_changes() {
     ; Check library & module scripts for changes via archive file attribute.
-    ; Removes the attribute from all files and returns true if any was found
+    ; Removes the attribute from ALL files and reloads if any was found.
     do_reload := false
-    for _, libdir in [a2.paths.lib, a2.paths.ahklib] {
-        pattern := string_suffix(libdir, "\") "*.ahk"
-        Loop, Files, %pattern%
+    for lib_dir in [a2.paths.lib, a2.paths.ahklib] {
+        Loop Files, string_suffix(lib_dir, "\") "*.ahk"
         {
-            num_files++
             If InStr(A_LoopFileAttrib, "A") {
                 do_reload := true
-                FileSetAttrib, -A, %A_LoopFileFullpath%
+                FileSetAttrib "-A", A_LoopFileFullpath
                 a2log_debug("Changed lib file: " A_LoopFileFullPath)
             }
         }
     }
 
-    Loop, read, % a2.paths.includes
-    {
-        if !string_startswith(A_LoopReadLine, "#include ")
-            Continue
+    if FileExist(a2.paths.includes) {
+        Loop read a2.paths.includes {
+            if !string_startswith(A_LoopReadLine, "#include ")
+                Continue
 
-        path := path_join(a2.paths.data, SubStr(A_LoopReadLine, 10))
-        if InStr(FileGetAttrib(path), "A") {
-            do_reload := true
-            a2log_debug("Changed include file: " path)
-            FileSetAttrib, -A, %path%
+            path := path_join(a2.paths.data, SubStr(A_LoopReadLine, 10))
+            if !FileExist(path)
+                Continue
+            if InStr(FileGetAttrib(path), "A") {
+                do_reload := true
+                a2log_debug("Changed include file: " path)
+                FileSetAttrib "-A", path
+            }
         }
     }
 
@@ -114,30 +137,28 @@ _a2_check_arguments() {
         if (arg == "--shutdown")
             ExitApp
         else
-            MsgBox, a2, Arguments handling is WIP!`nWhat's "%arg%"?
+            MsgBox("Arguments handling is WIP!`nWhat's '" arg "'?", "a2")
     }
 }
 
 _a2_build_tray_menu(a2_title) {
     ; Build the tray icon menu.
     a2ui_res := a2.paths.resources
-    Menu, Tray, Icon, %a2ui_res%a2.ico, , 1
-    Menu, Tray, Icon
-    Gui, 1:Destroy
+    TraySetIcon(path_join(a2.paths.resources, "a2.ico"))
+    A_TrayMenu.Delete()
 
-    Menu, Tray, NoStandard
-    Menu, Tray, DeleteAll
-    Menu, Tray, Tip, %a2_title%
-    Menu, Tray, Click, 1
-    Menu, Tray, add, Open a2 User Interface, a2ui
-    Menu, Tray, icon, Open a2 User Interface, %a2ui_res%a2.ico
-    Menu, Tray, default, Open a2 User Interface
-    Menu, Tray, add, Open a2 Directory, a2_explore
-    Menu, Tray, icon, Open a2 Directory, %a2ui_res%a2.ico
-    Menu, Tray, add, Reload a2 Runtime, a2ui_reload
-    Menu, Tray, icon, Reload a2 Runtime, %a2ui_res%a2reload.ico
-    Menu, Tray, add, Help on a2, a2ui_help
-    Menu, Tray, icon, Help on a2, %a2ui_res%a2help.ico
-    Menu, Tray, add, Quit a2 Runtime, _a2ui_exit
-    Menu, Tray, icon, Quit a2 Runtime, %a2ui_res%a2x.ico
+    A_TrayMenu.Add("Open a2 User Interface", a2ui)
+    A_TrayMenu.SetIcon("Open a2 User Interface", a2ui_res "a2.ico")
+    A_TrayMenu.Add("Open a2 Directory", a2_explore)
+    A_TrayMenu.SetIcon("Open a2 Directory", a2ui_res "a2.ico")
+    A_TrayMenu.Add("Reload a2 Runtime", a2ui_reload)
+    A_TrayMenu.SetIcon("Reload a2 Runtime", a2ui_res "a2reload.ico")
+    A_TrayMenu.Add("Help on a2", a2ui_help)
+    A_TrayMenu.SetIcon("Help on a2", a2ui_res "a2help.ico")
+    A_TrayMenu.Add("Quit a2 Runtime", a2ui_exit)
+    A_TrayMenu.SetIcon("Quit a2 Runtime", a2ui_res "a2x.ico")
+
+    A_IconTip := a2_title
+    A_TrayMenu.ClickCount := 1
+    A_TrayMenu.Default := "Open a2 User Interface"
 }

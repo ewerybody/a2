@@ -11,8 +11,8 @@ So what do we test:
   * create folder with exe + extra stuff
     * check if it deletes itself and keeps other files
 """
+
 import os
-import sys
 import time
 from os.path import join
 import shutil
@@ -24,15 +24,16 @@ THIS_DIR = os.path.abspath(THIS_DIR)
 SOURCE_DIR = os.path.dirname(THIS_DIR)
 
 TEST_DIR = join(THIS_DIR, f'_ {NAME}')
-EXTRA_FILE = join(TEST_DIR, 'random_test_name_4favafvar4var.ext')
+EXTRA_FILE = join(TEST_DIR, 'random_test_name_45234af45r4var.ext')
 TMP_EXE = join(THIS_DIR, f'{NAME}.exe')
 TEST_EXE = join(TEST_DIR, f'{NAME}.exe')
 AHK_DIR = os.path.abspath(join(THIS_DIR, '..', '..', 'Autohotkey'))
-AHK_EXE = join('Autohotkey.exe')
+AHK_EXE = 'Autohotkey.exe'
+AHK_PATH = os.path.join(AHK_DIR, AHK_EXE)
 COMPILER = join(AHK_DIR, 'Compiler', 'Ahk2Exe.exe')
 TEST_SCRIPT = join(THIS_DIR, NAME + '.ahk')
-CHKMK = b'\xe2\x9c\x94'.decode()
-EXMRK = b'\xe2\x9c\x96'.decode()
+CHK_MK = b'\xe2\x9c\x94'.decode()
+EX_MRK = b'\xe2\x9c\x96'.decode()
 MAX_WAIT = 3
 WAIT_STEP = 0.25
 
@@ -51,28 +52,36 @@ def main():
 
             if extra_file:
                 with open(EXTRA_FILE, 'w', encoding='utf8') as fileobj:
-                    fileobj.write(CHKMK * 50)
+                    fileobj.write(CHK_MK * 50)
 
-            _prnt('Compiling ... ')
-
-            subprocess.call(
-                [COMPILER, '/in', TEST_SCRIPT, '/out', TEST_EXE, '/ahk', AHK_EXE], cwd=SOURCE_DIR
-            )
+            compile_args = [
+                COMPILER,
+                '/in', TEST_SCRIPT,
+                '/out', TEST_EXE,
+                '/compress', '0',
+                '/ahk', AHK_PATH,
+                '/silent',
+            ]
+            print(f'compile_args:\n{compile_args}')
+            print('Compiling ... ', end='')
+            subprocess.call(compile_args, cwd=SOURCE_DIR)
+            # batches_path = os.path.join(os.path.dirname(SOURCE_DIR), '_batches')
+            # subprocess.call(args, cwd=batches_path)
 
             if os.path.isfile(TEST_EXE):
-                print(f'{CHKMK} done - {TEST_EXE}')
+                print(f'{CHK_MK} done - {TEST_EXE}')
             else:
-                print(f'{EXMRK} Failed! - {TEST_EXE}')
+                print(f'{EX_MRK} Failed! - {TEST_EXE}')
                 return
 
-            _prnt('Calling executable ... ')
+            print('Calling executable ... ', end='')
             pid = subprocess.Popen(args).pid
-            print(f'{CHKMK} done - {pid}')
+            print(f'{CHK_MK} done - {pid}')
 
             print('waiting for deletion ...\n')
             waited = 0
             while os.path.isfile(TEST_EXE):
-                _prnt('.')
+                print('.', end='')
                 time.sleep(WAIT_STEP)
                 waited += WAIT_STEP
                 if waited > MAX_WAIT:
@@ -81,28 +90,25 @@ def main():
             time.sleep(WAIT_STEP)
 
             if os.path.isfile(TEST_EXE):
-                print(f'\n{EXMRK} Executable deletion FAILED!')
+                print(f'\n{EX_MRK} Executable deletion FAILED!')
                 return
 
             if os.path.isdir(TEST_DIR) and not extra_file:
-                print(f'\n{EXMRK} Folder deletion FAILED!')
+                print(f'\n{EX_MRK} Folder deletion FAILED!')
                 return
             if not os.path.isdir(TEST_DIR) and extra_file:
-                print(f'\n{EXMRK} Keeping Folder FAILED!')
+                print(f'\n{EX_MRK} Keeping Folder FAILED!')
                 return
             else:
-                print(f'\n{CHKMK} deletion done!')
+                print(f'\n{CHK_MK} deletion done!')
 
-            print(f'{CHKMK} run_nr: %s' % run_nr)
+            print(f'{CHK_MK} run_nr: %s' % run_nr)
             successes += 1
 
     if not successes:
-        print(f'\n{EXMRK} FAILED!')
+        print(f'\n{EX_MRK} FAILED!')
     else:
-        print(f'\n{CHKMK} Test PASSED! ({successes})')
-
-
-_prnt = sys.stdout.write
+        print(f'\n{CHK_MK} Test PASSED! ({successes})')
 
 
 if __name__ == '__main__':

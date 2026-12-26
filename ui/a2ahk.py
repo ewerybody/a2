@@ -2,20 +2,13 @@
 Autohotkey stuff to be used across the modules.
 """
 import os
-import codecs
 import string
 
-NAME = 'autohotkey'
+NAME = 'Autohotkey'
 EXECUTABLE_NAME = NAME + '.exe'
 EXTENSION = '.ahk'
 _LOW_BOOLS = {'true': True, 'false': False}
 ALLOWED_VAR_NAME_CHARS = string.ascii_letters + string.digits + '_'
-# Eventually we go to 2.0. For now:
-BASE_VERSION = '1.1'
-HOMEPAGE = f'https://www.{NAME}.com'
-DOWNLOADS_URL = f'{HOMEPAGE}/download/{BASE_VERSION}'
-LATEST_VERSION_URL = f'{DOWNLOADS_URL}/version.txt'
-LATEST_VERSION_ERROR = f'Error checking latest Autohotkey {BASE_VERSION} version online! '
 
 
 def translate_hotkey(display_string):
@@ -58,7 +51,7 @@ def call_lib_cmd(cmd_name, *args, **kwargs):
     """
     import a2core
 
-    a2 = a2core.A2Obj.inst()
+    a2 = a2core.get()
     cmd_name = ensure_ahk_ext(cmd_name)
     cmd_path = os.path.join(a2.paths.lib, 'cmds', cmd_name)
     if not os.path.isfile(cmd_path):
@@ -79,18 +72,10 @@ def call_cmd(cmd_path, *args, **kwargs):
     import a2core
     import subprocess
 
-    a2 = a2core.A2Obj.inst()
+    a2 = a2core.get()
 
     args = [a2.paths.autohotkey, cmd_path] + [str(a) for a in args]
-    proc = subprocess.Popen(args, stdout=subprocess.PIPE, cwd=kwargs.get('cwd'))
-
-    cmd_result = proc.communicate()[0]
-    try:
-        cmd_result = cmd_result.decode()
-    except UnicodeDecodeError:
-        cmd_result = cmd_result.decode('latin1')
-    proc.kill()
-
+    cmd_result = subprocess.check_output(args, shell=True, text=True)
     # cut away quote characters if any
     cmd_result = cmd_result.strip(' \'"')
     return cmd_result
@@ -102,9 +87,9 @@ def get_variables(ahk_file):
     Ignores any indented ones.
     Returns a dict with the variables.
     """
-    with codecs.open(ahk_file, encoding='utf-8-sig') as fobj:
-        lines = [l.split('=', 1) for l in fobj.read().split('\n') if l]
-    lines = [(l[0], l[1].strip('" \r')) for l in lines if len(l) == 2]
+    with open(ahk_file, encoding='utf-8-sig') as file_obj:
+        lines = [i.split('=', 1) for i in file_obj.read().split('\n') if i]
+    lines = [(i[0], i[1].strip('" \r')) for i in lines if len(i) == 2]
     result = {}
     for key, value in lines:
         _key = key.strip(': ')
@@ -130,8 +115,8 @@ def set_variable(ahk_file, key, value, create_key=False):
         raise KeyError(result)
 
     try:
-        with open(ahk_file) as fobj:
-            lines = [l for l in fobj.read().split('\n')]
+        with open(ahk_file) as file_obj:
+            lines = [i for i in file_obj.read().split('\n')]
 
         write_line_nr = 0
         write = False
@@ -140,12 +125,12 @@ def set_variable(ahk_file, key, value, create_key=False):
             if not len(parts) == 2:
                 continue
             _key, _value = parts
-            curkey = _key.strip(': ')
+            cur_key = _key.strip(': ')
             # skip lines with indentation
-            if curkey[0] != _key[0]:
+            if cur_key[0] != _key[0]:
                 continue
             # skip if its not the droids we're looking for
-            if key != curkey:
+            if key != cur_key:
                 continue
 
             if convert_string_to_type(_value.strip('" ')) != value:
@@ -200,7 +185,7 @@ def convert_string_to_type(string):
                 return string
 
 
-def py_value_to_ahk_string(py_obj):
+def py_value_to_ahk_string(py_obj) -> str:
     if isinstance(py_obj, bool):
         return py_bool_to_ahk_string(py_obj)
     elif isinstance(py_obj, str):
@@ -213,28 +198,30 @@ def py_value_to_ahk_string(py_obj):
         return py_list_to_ahk_string(py_obj)
     elif isinstance(py_obj, dict):
         return py_dict_to_ahk_string(py_obj)
+    return ''
 
 
-def py_bool_to_ahk_string(py_bool):
+def py_bool_to_ahk_string(py_bool) -> str:
     return str(py_bool).lower()
 
 
-def py_string_to_ahk_string(py_str):
+def py_string_to_ahk_string(py_str) -> str:
     py_str = py_str.replace('`', '``')
     py_str = py_str.replace('\n', '`n')
-    py_str = py_str.replace('"', '""')
-    return '"%s"' % py_str
+    if '"' in py_str:
+        return f"'{py_str}'"
+    return f'"{py_str}"'
 
 
-def py_float_to_ahk_string(py_float, decimals=None):
+def py_float_to_ahk_string(py_float: float, decimals: int | None =None) -> str:
     template = '%f'
     if decimals is not None:
         template = '%.' + str(decimals) + 'f'
     return (template % py_float).rstrip('0')
 
 
-def py_int_to_ahk_string(py_int):
-    return '%i' % py_int
+def py_int_to_ahk_string(py_int) -> str:
+    return f'{py_int}'
 
 
 def py_list_to_ahk_string(list_obj):
@@ -248,13 +235,11 @@ def py_list_to_ahk_string(list_obj):
 
 
 def py_dict_to_ahk_string(dict_obj):
-    result = '{'
+    result = 'Map('
     for key, value in dict_obj.items():
-        result += '"%s": ' % key + py_value_to_ahk_string(value) + ', '
-
-    if result.endswith(', '):
-        result = result[:-2]
-    return result + '}'
+        result += '"%s", %s, ' % (key, py_value_to_ahk_string(value))
+    result = result.rstrip(', ')
+    return result + ')'
 
 
 def check_variable_name(name):
@@ -267,11 +252,11 @@ def check_variable_name(name):
     if not name:
         return 'Variable name cannot be empty!'
 
-    if not all((l in ALLOWED_VAR_NAME_CHARS) for l in name):
+    if not all((i in ALLOWED_VAR_NAME_CHARS) for i in name):
         return 'Variable name can only have letters, digits and "_"!'
-    if any((l in string.whitespace) for l in name):
-        return 'Variable name cannot have whitespace! Use "_" insead!'
-    if all(l.isnumeric() for l in name):
+    if any((i in string.whitespace) for i in name):
+        return 'Variable name cannot have whitespace! Use "_" instead!'
+    if all(i.isnumeric() for i in name):
         return 'Variable name cannot be all Numbers!'
     if name.lower().startswith('a_'):
         return 'Variable name cannot start with Autohotkey-reserved "A_"!'
@@ -290,7 +275,7 @@ MOUSE_KEYS = [
     'lbutton', 'rbutton', 'mbutton', 'xbutton1', 'xbutton2', 'wheeldown', 'wheelup',
     'wheelleft', 'wheelright'
 ]
-NUMPAD_KEYS = [
+NUM_PAD_KEYS = [
     'numlock', 'numpadins', 'numpadend', 'numpadpgup', 'numpadpgdn', 'numpaddown', 'numpadleft',
     'numpadright', 'numpadclear', 'numpadhome', 'numpadup', 'numpaddot', 'numpaddel', 'numpad0',
     'numpad1', 'numpad2', 'numpad3', 'numpad4', 'numpad5', 'numpad6', 'numpad7', 'numpad8',
@@ -304,35 +289,13 @@ KEYS = ([
     'volume_up', 'media_next', 'media_prev', 'media_stop', 'media_play_pause', 'launch_mail',
     'launch_media', 'launch_app1', 'launch_app2', 'special', 'appskey', 'printscreen', 'ctrlbreak',
     'pause', 'break', 'help', 'sleep']
-    + MOUSE_KEYS + NUMPAD_KEYS + ['f%i' % _i for _i in range(1, 25)
+    + MOUSE_KEYS + NUM_PAD_KEYS + ['f%i' % _i for _i in range(1, 25)
 ])
 # fmt: on
 
 
-def get_latest_version():
-    import qdl
-    version = qdl.read(LATEST_VERSION_URL, size=32).strip()
-    # Validate if there are dots and some numbers.
-    # (there could also be letters (v for version, b for beta))
-    if '.' in version and sum(c.isdecimal() for c in version) > 3:
-        return version
-
-    if version.startswith('<'):
-        version = version.replace('\n', ' ')
-        raise RuntimeError(
-            f'{LATEST_VERSION_ERROR}\n'
-            f'There is some HTML code inside? "{version} ..."\n'
-            f'Please check in browser:\n  {LATEST_VERSION_URL}'
-        )
-    raise RuntimeError(f'{LATEST_VERSION_ERROR}\n  {LATEST_VERSION_URL}')
-
-
-def get_current_version():
-    return call_lib_cmd('get_AutoHotkey_version')
-
-
 if __name__ == '__main__':
-    import unittest
+    import pytest
     import test.test_ahk
 
-    unittest.main(test.test_ahk, verbosity=2)
+    pytest.main([test.test_ahk.__file__, '-v'])

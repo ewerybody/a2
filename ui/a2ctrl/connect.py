@@ -1,9 +1,9 @@
 import inspect
 from functools import partial
 
-from a2qt import QtWidgets
+from PySide6 import QtWidgets
 
-import a2core
+import a2log
 import a2element.hotkey
 from a2widget.a2button_field import A2ButtonField
 from a2widget.a2coords_field import A2CoordsField
@@ -12,7 +12,7 @@ from a2widget.a2path_field import A2PathField
 from a2widget.a2text_field import A2CodeField, A2TextField
 
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 
 def cfg_controls(cfg, ui_object, prefix='cfg_'):
@@ -190,7 +190,7 @@ def connect_hotkey(widget, name: str, cfg: dict, change_signal=None, trigger_sig
     if name in cfg:
         widget.set_config(cfg[name])
     else:
-        cfg[name] = widget.ctrl.get_user_dict()
+        cfg[name] = widget.get_user_dict()
 
 
 
@@ -214,7 +214,10 @@ def _line_edit_update(cfg, name, ctrl, change_signal, value=None):
         value = ctrl.text()
     cfg[name] = value
     if change_signal is not None:
-        change_signal.emit()
+        try:
+            change_signal.emit()
+        except TypeError:
+            change_signal.emit(value)
 
 
 def _text_edit_update(cfg, name, ctrl, change_signal, value=None):

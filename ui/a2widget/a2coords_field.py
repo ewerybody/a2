@@ -1,12 +1,12 @@
-from a2qt import QtCore, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 import a2ahk
+import a2log
 import a2ctrl
-import a2core
 from a2widget.a2more_button import A2MoreButton
 
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 
 class A2CoordsField(QtWidgets.QWidget):
@@ -61,10 +61,7 @@ class A2CoordsField(QtWidgets.QWidget):
 
     def set_value(self, values, y=None):
         if isinstance(values, (tuple, list)) and len(values) < 2:
-            raise ValueError(
-                f'A2CoordsField.set_value needs tuple or list '
-                f'of 2 integers!\n  received: {values}'
-            )
+            raise ValueError(f'A2CoordsField.set_value needs tuple or list of 2 integers!\n  received: {values}')
 
         if isinstance(values, QtCore.QPoint):
             values = [values.x(), values.y()]
@@ -81,9 +78,9 @@ class A2CoordsField(QtWidgets.QWidget):
 
     def show_menu(self, menu):
         for func, icon in [
-            (self.copy, a2ctrl.Icons.copy),
+            (self.copy, a2ctrl.Icons.to_clipboard),
             (self.paste, a2ctrl.Icons.paste),
-            (self.pick, a2ctrl.Icons.number),
+            (self.pick, a2ctrl.Icons.locate),
         ]:
             menu.addAction(icon, func.__name__.title() + ' Coordinates', func)
 
@@ -113,9 +110,9 @@ class A2CoordsField(QtWidgets.QWidget):
 
         try:
             if ',' in text:
-                x, y = text.split(',')
+                x, y = text.split(',', maxsplit=1)
             elif ' ' in text:
-                x, y = text.split()
+                x, y = text.split(maxsplit=1)
             else:
                 log.error('No separator found to split values!')
                 return

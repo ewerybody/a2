@@ -1,14 +1,16 @@
 """
 Objects for the the a2 settings tabs.
 """
+
 import os
 import sys
 import time
 import datetime
 
-from a2qt import QtGui, QtCore, QtWidgets
+from PySide6 import QtGui, QtCore, QtWidgets
 
 import a2ahk
+import a2log
 import a2uic
 import a2core
 import a2util
@@ -17,7 +19,7 @@ import a2ctrl.connect
 from a2ctrl import Icons
 from a2widget import a2module_source, a2hotkey
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 
 class A2Settings(QtWidgets.QWidget):
@@ -25,7 +27,7 @@ class A2Settings(QtWidgets.QWidget):
 
     def __init__(self, main, show_tab=None):
         super(A2Settings, self).__init__(parent=main)
-        self.a2 = a2core.A2Obj.inst()
+        self.a2 = a2core.get()
         self.main = main
         self._setup_ui(show_tab)
         self._source_widgets = {}
@@ -56,7 +58,7 @@ class A2Settings(QtWidgets.QWidget):
         self.ui.a2hotkey.hotkey_changed.connect(self.set_a2_hotkey)
 
         self.ui.remember_selection.setChecked(self.a2.db.get('remember_last') or False)
-        self.ui.remember_selection.clicked[bool].connect(self.remember_last_toggle)
+        self.ui.remember_selection.clicked.connect(self.remember_last_toggle)
 
         self.add_source_menu = QtWidgets.QMenu(self)
         self.ui.a2add_button.clicked.connect(self.build_add_source_menu)
@@ -112,9 +114,9 @@ class A2Settings(QtWidgets.QWidget):
         dialog.accepted.connect(self.reload_requested.emit)
         dialog.show()
 
-    def on_tab_changed(self, tab_index):
+    def on_tab_changed(self, tab_index: int):
         widget = self.ui.a2settings_tab.widget(tab_index)
-        if widget.children():
+        if widget is None or widget.children():
             return
 
         build_func_name = f'_build_{widget.objectName()}'
@@ -124,7 +126,15 @@ class A2Settings(QtWidgets.QWidget):
             return
 
         build_func(widget)
-        widget.sizeHint = self._size_hint
+        # if isinstance(widget, QtWidgets.QWidget):
+        # widget.sizeHint = self._size_hint
+        # widget.setSizeHint(self._size_hint())
+
+    def _size_hint(self):
+        """For building the tab widgets dynamically. Default sizeHint is WAY too big!
+        TODO: this seems like a hack and works without?
+        """
+        return QtCore.QSize(0, 0)
 
     def _build_licenses_tab(self, widget):
         """Build the licenses tab on demand."""
@@ -150,10 +160,6 @@ class A2Settings(QtWidgets.QWidget):
     def _build_advanced_tab(self, widget):
         advanced_obj = AdvancedSettingsUiHandler(self, widget, self.ui, self.a2)
         advanced_obj.reload_requested.connect(self.reload_requested.emit)
-
-    def _size_hint(self):
-        """For building the tab widgets dynamically. Default sizeHint is WAY too big!"""
-        return QtCore.QSize(0, 0)
 
     @property
     def tab_index(self):
@@ -225,11 +231,7 @@ class DataPathUiHandler(QtCore.QObject):
             action.setData(path)
 
         self.menu.addAction(icons.folder2, 'Browse ...', self.browse)
-        if (
-            self.is_dev
-            and os.path.isdir(self.dev_data_path)
-            and self.dev_data_path != self.a2.paths.data
-        ):
+        if self.is_dev and os.path.isdir(self.dev_data_path) and self.dev_data_path != self.a2.paths.data:
             self.menu.addAction(icons.folder2, 'Use Dev Location', self.use_dev)
 
         self.menu.popup(QtGui.QCursor.pos())
@@ -239,7 +241,7 @@ class DataPathUiHandler(QtCore.QObject):
         self.a2.paths.set_data_path(path)
 
         # enlist to recent paths list
-        if path and path not in (self.a2.paths.default_data, self.dev_data_path):
+        if path and path not in (self.a2.paths.local_user_data, self.dev_data_path):
             recent_override_paths = self.a2.db.get('recent_override_paths') or []
             if a2util.rolling_list_add(path, recent_override_paths):
                 self.a2.db.set('recent_override_paths', recent_override_paths)
@@ -296,9 +298,7 @@ class IntegrationUIHandler(QtCore.QObject):
     @property
     def cmds(self):
         if self._cmds is None:
-            self._cmds = a2util.json_read(
-                os.path.join(self.a2.paths.ui, 'a2widget', 'integration_ui.json')
-            )
+            self._cmds = a2util.json_read(os.path.join(self.a2.paths.ui, 'a2widget', 'integration_ui.json'))
         return self._cmds
 
 
@@ -314,7 +314,8 @@ class _IntegrationCheckBox(QtWidgets.QWidget):
         layout.addWidget(self.check)
 
         self.alert_label = QtWidgets.QLabel('')
-        icon_size = self.a2.win.style.get('icon_size_small')
+        if self.a2.win is not None:
+            icon_size = self.a2.win.style.get('icon_size_small')
         self.alert_label.setPixmap(Icons.help.pixmap(icon_size))
         self.alert_label.hide()
         layout.addWidget(self.alert_label)
@@ -355,7 +356,7 @@ class _IntegrationCheckBox(QtWidgets.QWidget):
 
     def _set_path(self, path, tooltip):
         checked = False
-        if path:
+        if path and self.path_name is not None:
             import a2path
 
             target_path = getattr(self.a2.paths, self.path_name)
@@ -391,7 +392,7 @@ class AdvancedSettingsUiHandler(QtCore.QObject):
         self.ui.setupUi(self.tab_widget)
 
         self.ui.dev_box.setChecked(self.a2.dev_mode)
-        self.ui.dev_box.clicked[bool].connect(self.dev_mode_toggle)
+        self.ui.dev_box.clicked.connect(self.dev_mode_toggle)
         self.ui.dev_widget.setVisible(self.a2.dev_mode)
         self.ui.code_editor.file_types = 'Executables (*.exe)'
         self.ui.code_editor.writable = False
@@ -416,15 +417,17 @@ class AdvancedSettingsUiHandler(QtCore.QObject):
 
         ahk_vars = a2ahk.get_variables(self.a2.paths.user_cfg)
         self.ui.startup_tooltips.setChecked(not ahk_vars['no_startup_tooltip'])
-        self.ui.startup_tooltips.clicked[bool].connect(self.set_startup_tooltips)
+        self.ui.startup_tooltips.clicked.connect(self.set_startup_tooltips)
         self.ui.auto_reload.setChecked(ahk_vars['auto_reload'])
-        self.ui.auto_reload.clicked[bool].connect(self.set_auto_reload)
+        self.ui.auto_reload.clicked.connect(self.set_auto_reload)
 
         ProxyUiHandler(self.ui, self.a2)
 
         self._setup_hotkey_dialog()
 
     def _setup_hotkey_dialog(self):
+        if self.ui is None:
+            return
         current_style = a2hotkey.get_current_style()
         index = 0
         for i, (style, label) in enumerate(a2hotkey.iter_dialog_styles()):
@@ -463,7 +466,8 @@ class AdvancedSettingsUiHandler(QtCore.QObject):
     def dev_mode_toggle(self, state):
         self.a2.set_dev_mode(state)
         self._set_cfg_variable('dev_mode', state)
-        self.ui.dev_widget.setVisible(state)
+        if self.ui is not None:
+            self.ui.dev_widget.setVisible(state)
         self.main.check_main_menu_bar()
 
 
@@ -485,7 +489,7 @@ class ConsoleUiHandler(QtWidgets.QListWidget):
         layout = QtWidgets.QVBoxLayout(self.tab_widget)
         self.setObjectName('a2console')
         layout.addWidget(self)
-        self.setVerticalScrollMode(QtWidgets.QListWidget.ScrollPerPixel)
+        self.setVerticalScrollMode(QtWidgets.QListWidget.ScrollMode.ScrollPerPixel)
         self.setMouseTracking(True)
         self.itemEntered.connect(self._on_item_entered)
 
@@ -536,14 +540,14 @@ class ConsoleUiHandler(QtWidgets.QListWidget):
                 line_end = block.find('\n')
                 try:
                     data = {'t': int(float(block[5:line_end].split(maxsplit=1)[0]))}
-                    item.setData(QtCore.Qt.UserRole, data)
+                    item.setData(QtCore.Qt.ItemDataRole.UserRole, data)
                     self._show_time_abs(item)
                 except ValueError:
                     continue
             self.addItem(item)
 
     def _show_time_abs(self, item: QtWidgets.QListWidgetItem):
-        data = item.data(QtCore.Qt.UserRole)
+        data = item.data(QtCore.Qt.ItemDataRole.UserRole)
         if data is None:
             return
 
@@ -553,7 +557,7 @@ class ConsoleUiHandler(QtWidgets.QListWidget):
         item.setText(f'@{date}:{text[line_end:]}')
 
     def _show_time_rel(self, item: QtWidgets.QListWidgetItem):
-        data = item.data(QtCore.Qt.UserRole)
+        data = item.data(QtCore.Qt.ItemDataRole.UserRole)
         if data is None:
             return
         text = item.text()

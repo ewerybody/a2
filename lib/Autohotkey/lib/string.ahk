@@ -1,129 +1,168 @@
-﻿
-; Assemble a single string from a given array of strings.
-string_join(byref array_of_strings, byref separator=", ") {
+
+/**
+ * Assemble a single string from an array of strings.
+ * @param {(Array)} array_of_strings
+ * Array of strings to join.
+ * @param {(String)} [separator]
+ * String to place between items. Defaults to ", ".
+ * @param {(String)} [default]
+ * Value to use for missing array items. Defaults to "".
+ * @returns {(String)}
+ * Joined string.
+ */
+string_join(array_of_strings, separator:=", ", default:="") {
     result := ""
-    Loop, % array_of_strings.MaxIndex() - 1
-    {
-        this_item := array_of_strings[A_Index]
-        result .= this_item . separator
-    }
-    last_item := array_of_strings[array_of_strings.MaxIndex()]
+    if not array_of_strings.Length
+        Return result
+
+    Loop(array_of_strings.Length - 1)
+        result .= array_of_strings.get(A_Index, default) . separator
+    last_item := array_of_strings.get(array_of_strings.Length, default)
     result .= last_item
     Return result
 }
 
-; Tell if a search string is in an array object of strings.
-string_is_in_array(byref search, byref array, start := 1) {
-    ; returns index of search string if found
-    ; returns 0 otherwise
-    Loop % array.MaxIndex() {
+/**
+ * Search for a string in an array, returning its index.
+ * @param {(String)} search
+ * String to search for.
+ * @param {(Array)} string_list
+ * Array of strings to search in.
+ * @param {(Integer)} [start]
+ * Index to start searching from. Defaults to 1.
+ * @returns {(Integer)}
+ * Index of the match, or 0 if not found.
+ */
+string_is_in_array(search, string_list, start := 1) {
+    Loop(string_list.Length) {
         idx := A_Index + start - 1
-        if (search == array[idx])
+        if idx > string_list.Length
+            Return 0
+        if (search == string_list[idx])
             Return idx
     }
     Return 0
 }
 
-; Return true if given string looks like an URL.
+/**
+ * Check if a string looks like a web address.
+ * @param {(String)} string
+ * String to check.
+ * @returns {(Boolean)}
+ * True if the string looks like a URL or web domain.
+ */
 string_is_web_address(string) {
     if ( RegExMatch(string, "i)^http://") OR RegExMatch(string, "i)^https://") )
         return true
-    else {
-        Loop, % WEB_TLDS.MaxIndex() {
-            ext := WEB_TLDS[A_Index]
-            sub := SubStr(string, - StrLen(ext))
-            if (sub == "." ext)
-                return true
-        }
+
+    web_suffixes := ["html", "com", "de", "net", "org", "co.uk"]
+    Loop(web_suffixes.Length) {
+        ext := "." . web_suffixes[A_Index]
+        sub := SubStr(string, - StrLen(ext))
+        if (sub == ext)
+            return true
     }
+    return false
 }
 
-; Determine if a string starts with another string.
-string_startswith(byref string, byref startstr) {
-    ; NOTE: It's a bit faster to simply use InStr(string, startstr) = 1
-    return InStr(string, startstr) = 1
+/**
+ * Check if a string starts with another string.
+ * @param {(String)} string
+ * String to check.
+ * @param {(String)} start_str
+ * Prefix to look for.
+ * @returns {(Boolean)}
+ * True if string starts with start_str.
+ */
+string_startswith(string, start_str) {
+    return InStr(string, start_str) = 1
 }
 
-; Determine if a string ends with another string
-string_endswith(byref string, byref end) {
-    return strlen(end) <= strlen(string) && Substr(string, -strlen(end) + 1) = end
+/**
+ * Check if a string ends with another string.
+ * @param {(String)} string
+ * String to check.
+ * @param {(String)} end
+ * Suffix to look for.
+ * @returns {(Boolean)}
+ * True if string ends with end.
+ */
+string_endswith(string, end) {
+    return StrLen(end) <= StrLen(string) && Substr(string, -StrLen(end)) = end
 }
 
-string_is_whitespace(byref string) {
-    if (string == A_Space OR string == A_Tab OR string == "`n" OR string == "`r")
-        return true
-    else
-        return false
+/**
+ * Strip characters from both ends of a string.
+ * @param {(String)} string
+ * String to strip.
+ * @param {(String)} [omit_chars]
+ * Characters to remove. Defaults to whitespace.
+ * @returns {(String)}
+ * Stripped string.
+ */
+string_strip(string, omit_chars := "") {
+    if omit_chars == ""
+        omit_chars := " `t`n`r"
+    return Trim(string, omit_chars)
 }
 
-; Trim one or more characters from a string start and end.
-string_trim(byref string, byref chars) {
-    return string_trimLeft(string_trimRight(string, chars), chars)
+/**
+ * Strip characters from the right end of a string.
+ * @param {(String)} string
+ * String to strip.
+ * @param {(String)} [omit_chars]
+ * Characters to remove. Defaults to whitespace.
+ * @returns {(String)}
+ * Stripped string.
+ */
+string_strip_right(string, omit_chars := "") {
+    if omit_chars == ""
+        omit_chars := " `t`n`r"
+    return RTrim(string, omit_chars)
 }
 
-; Remove all occurences of chars at beginning of string. chars can be array of strings to be removed.
-string_trimLeft(string, chars) {
-    if (IsObject(chars))
-        chars := string_join(chars, "")
-
-    StringLen, slen, string
-    Loop % slen
-    {
-        If InStr(chars, SubStr(string, 1, 1))
-        {
-            string := SubStr(string, 2)
-            Continue
-        }
-        return string
-    }
+/**
+ * Strip characters from the left end of a string.
+ * @param {(String)} string
+ * String to strip.
+ * @param {(String)} [omit_chars]
+ * Characters to remove. Defaults to whitespace.
+ * @returns {(String)}
+ * Stripped string.
+ */
+string_strip_left(string, omit_chars := "") {
+    if omit_chars == ""
+        omit_chars := " `t`n`r"
+    return LTrim(string, omit_chars)
 }
 
-; Remove all occurences of chars at the end of string. chars can be array of strings to be removed.
-string_trimRight(string, chars) {
-    if (IsObject(chars))
-        chars := string_join(chars, "")
-
-    StringLen, slen, string
-    Loop % slen
-    {
-        If InStr(chars, SubStr(string, 0))
-        {
-            string := SubStr(string, 1, slen - A_Index)
-            Continue
-        }
-        return string
-    }
-}
-
-; Strip whitespace from start and end of a string.
-string_strip(string) {
-    ; if first char is space, tab or linefeed, remove it and look again:
-    c := SubStr(string, 1, 1)
-    if (c == A_Space OR c == A_Tab OR c == "`n" OR c == "`r")
-    {
-        StringTrimLeft, string, string, 1
-        string := string_strip(string)
-    }
-    ; now last character:
-    c := SubStr(string, 0)
-    if (c == A_Space OR c == A_Tab OR c == "`n" OR c == "`r")
-    {
-        StringTrimRight, string, string, 1
-        string := string_strip(string)
-    }
-
-    return string
-}
-
-; Remove quotes from a string if necessary.
-string_unquote(string, quote = """") {
+/**
+ * Remove surrounding quotes from a string if present.
+ * @param {(String)} string
+ * String to unquote.
+ * @param {(String)} [quote]
+ * Quote character to remove. Defaults to double-quote.
+ * @returns {(String)}
+ * Unquoted string, or the original if not quoted.
+ */
+string_unquote(string, quote := '"') {
     if (InStr(string, quote) = 1 && string_endsWith(string, quote))
-        string := string_trim(string, quote)
+        string := string_strip(string, quote)
     return string
 }
 
-; Add quotes to a string only if necessary.
-string_quote(string, once = 1, quote = """") {
+/**
+ * Surround a string with quotes, optionally only where missing.
+ * @param {(String)} string
+ * String to quote.
+ * @param {(Integer)} [once]
+ * If true, only add quotes where missing. Defaults to true.
+ * @param {(String)} [quote]
+ * Quote character to use. Defaults to double-quote.
+ * @returns {(String)}
+ * Quoted string.
+ */
+string_quote(string, once := 1, quote := '"') {
     if (once) {
         if (InStr(string, quote) != 1)
             string := quote string
@@ -134,36 +173,99 @@ string_quote(string, once = 1, quote = """") {
     return quote string quote
 }
 
-; Ensure a string to end with a suffix string.
+/**
+ * Ensure a string ends with the given suffix, adding it if missing.
+ * @param {(String)} string
+ * String to check.
+ * @param {(String)} suffix
+ * Suffix to ensure.
+ * @returns {(String)}
+ * String guaranteed to end with suffix.
+ */
 string_suffix(string, suffix) {
     if !string_endswith(string, suffix)
         return string suffix
     return string
 }
 
-; Ensure a string to start with a suffix string.
+/**
+ * Ensure a string starts with the given prefix, adding it if missing.
+ * @param {(String)} string
+ * String to check.
+ * @param {(String)} prefix
+ * Prefix to ensure.
+ * @returns {(String)}
+ * String guaranteed to start with prefix.
+ */
 string_prefix(string, prefix) {
     if !string_startswith(string, prefix)
         return prefix string
     return string
 }
 
-; Make back for front flipped version of given string
-string_reverse(byref string) {
+/**
+ * Return a reversed copy of the given string.
+ * @param {(String)} string
+ * String to reverse.
+ * @returns {(String)}
+ * Reversed string.
+ */
+string_reverse(string) {
     new_string := ""
-    Loop, % StrLen(string)
+    Loop(StrLen(string))
         new_string := SubStr(string, A_Index, 1) new_string
     Return new_string
 }
 
-; Make string of random UPPER case letters with given length.
+/**
+ * Generate a random string of uppercase ASCII letters.
+ * @param {(Integer)} length
+ * Number of characters to generate.
+ * @returns {(String)}
+ * Random uppercase string of the given length.
+ */
 string_random(length) {
     txt := ""
     offset := 64
-    Loop, %length%
+    Loop(length)
     {
-        Random, i , 1, 26
+        i := Random(1, 26)
         txt .= Chr(i + offset)
     }
     return txt
+}
+
+/**
+ * Get number of occurrences in given string.
+ * @param {(String)} string
+ * Input string. "Haystack" so to say.
+ * @param {(String)} what_to_count
+ * String to count. "Needle" so to say.
+ * @returns {(Integer)}
+ * Number of found occurrences.
+ */
+string_count(string, what_to_count, case_sense := 0) {
+    StrReplace(string, what_to_count, what_to_count, case_sense, &count)
+    return count
+}
+
+/**
+ * Get number of lines in given string.
+ * @param {(String)} string
+ * Input string. "Haystack" so to say.
+  * @returns {(Integer)}
+ * Number of found lines. Will at least be 1 line.
+ */
+string_count_lines(string) {
+    return string_count(string, "`n") + 1
+}
+
+
+; Return a Buffer object containing the string.
+string_buffer(str, encoding) {
+    ; Calculate required size and allocate a buffer.
+    buf := Buffer(StrPut(str, encoding))
+    ; Copy or convert the string.
+    StrPut(str, buf, encoding)
+    return buf
 }

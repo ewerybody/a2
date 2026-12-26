@@ -1,17 +1,19 @@
-import unittest
+import pytest
+
 import a2output
 
 
-class Test(unittest.TestCase):
-    def test_get_set_vars(self):
-        bucket = []
-        def test(msg, bucket=bucket):
-            bucket.append(msg)
-        a2output.connect(test)
-        self.assertEqual(bucket, [])
-        print('something')
-        self.assertNotEqual(bucket, [])
+def test_get_set_vars():
+    bucket = []
+
+    def test(msg, bucket=bucket):
+        bucket.append(msg)
+
+    a2output.connect(test)
+    assert bucket == []
+    print('something')
+    assert bucket != []
 
 
-if __name__ == "__main__":
-    unittest.main()
+if __name__ == '__main__':
+    pytest.main([__file__, '-v'])

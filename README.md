@@ -1,14 +1,6 @@
-# a2 [![Signal badge](theme/signal_join.svg)](https://signal.group/#CjQKIDSnyXtLOHcK9QyaSabhvmVTndc48OtnPiCRskUb1iKUEhBsykC41kH8y8uTg_5nG6Fc) [![Join the chat on Telegram](theme/telegram_join.svg)](https://t.me/a2script_de)
-
-> [!NOTE]
-> # 🚧 Missing progress here? 🚧
-> ## True, this branch is pretty outdated!
->
-> A lot of progress is happening in [the ahk2-branch](https://github.com/ewerybody/a2/tree/ahk2?tab=readme-ov-file#a2-ahk2-wip)
-> Though we're not there yet.\
-> It's a lot of work. We'll update you here asap! ✌️
-
-...
+# a2 ahk2 WIP! [![Weblate badge](https://hosted.weblate.org/widget/a2/svg-badge.svg?native=1)](https://hosted.weblate.org/projects/a2/) [![Signal badge](theme/signal_join.svg)](https://signal.group/#CjQKIDSnyXtLOHcK9QyaSabhvmVTndc48OtnPiCRskUb1iKUEhBsykC41kH8y8uTg_5nG6Fc) [![Join the chat on Telegram](theme/telegram_join.svg)](https://t.me/a2script_de)
+## 🚧 This branch is under heavy construction 🚧 and lots of things will break!
+See #266 ([Go Autohotkey v2](https://github.com/ewerybody/a2/issues/266))
 
 [**AutoHotkey**](https://github.com/AutoHotkey/AutoHotkey) is an awesome little scripting language to automate and simplify all things Windows.\
 (See [Tom Scott ranting about it on YouTube](https://youtu.be/lIFE7h3m40U))\
@@ -24,10 +16,6 @@ These frontend UIs are comprised of reusable elements that a developer can easil
 See [the Wiki](https://github.com/ewerybody/a2/wiki) for more information especially:
 * [How to use a2](../../wiki/How-to-use-a2).
 * [How to develop a2](../../wiki/How-to-develop-a2).
-
-
-
-## Who is it for?
 
 ### Everyday Computer people looking to automate/simplify working with Windows.
 * Simple setup and management of scripts
@@ -61,5 +49,5 @@ See [the Wiki](https://github.com/ewerybody/a2/wiki) for more information especi
 
 ## Versions in latest build package
 * AutoHotkey: 1.1.36.02
-* Python: 3.11.3150.1013
-* PySide: 6.4.2
+* Python: 3.14.150.1013
+* PySide: 6.10.2

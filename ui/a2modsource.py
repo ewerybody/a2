@@ -1,23 +1,23 @@
 """
-All about a2 module sources aka packages.
+All about a2 packages aka "module sources".
 So, a module always comes with a package. These can come from arbitrary locations.
 Basically just locally or from an FTP, github, another URL, network location ...
 They can be enabled/disabled individually affecting all their child modules.
 """
+
 import os
+import shutil
 import sys
 import time
-import shutil
 import traceback
 
-from a2qt import QtCore
-
-import a2path
 import a2core
-import a2util
 import a2ctrl.icons
 import a2download
-
+import a2log
+import a2path
+import a2util
+from PySide6 import QtCore
 
 CONFIG_FILENAME = 'a2modsource.json'
 STALE_CONFIG_TIMEOUT = 0.5
@@ -31,7 +31,7 @@ MSG_BACKUP_ERROR = 'Error Backing up %s'
 MSG_COPY_ERROR = 'Error Copying Update (%s)'
 MSG_NOT_EMPTY_ERROR = 'Error preparing folder: Not empty but no previous version found!'
 MSG_INSTALL = 'Installing %s'
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 
 
 def get(main, modules_path):
@@ -57,7 +57,7 @@ def get(main, modules_path):
     return modsource_dict
 
 
-class ModSource(object):
+class ModSource:
     def __init__(self, a2, name):
         self.a2 = a2
         self.name = name
@@ -77,7 +77,7 @@ class ModSource(object):
         mods_in_path = a2path.get_dir_names_except(self.path, '.*')
         self.mod_count = len(mods_in_path)
         if self.mod_count == 0:
-            log.debug('No modules in module source: %s' % self.path)
+            log.debug('No modules in module source: %s', self.path)
 
         if state is None:
             state = self.enabled
@@ -103,10 +103,10 @@ class ModSource(object):
         log.info('Refreshing module package: "%s" ...', self.name)
         # self.a2.paths.modules
         my_mods = []
-        for name, pymod in sys.modules.items():
-            if not hasattr(pymod, '__file__'):
+        for name, py_mod in sys.modules.items():
+            if not hasattr(py_mod, '__file__'):
                 continue
-            if pymod.__file__ is not None and not pymod.__file__.startswith(self.path):
+            if py_mod.__file__ is not None and not py_mod.__file__.startswith(self.path):
                 continue
             my_mods.append(name)
 
@@ -129,12 +129,8 @@ class ModSource(object):
         except FileNotFoundError:
             self._config_load_error = MSG_NO_CFG_FILE
 
-        except Exception as error:
-            msg = 'Error loading config file for "%s" (%s)\n' '  %s' % (
-                self.name,
-                self.config_file,
-                error,
-            )
+        except Exception as error:  # noqa: BLE001
+            msg = f'Error loading config file for "{self.name}" ({self.config_file})\n  {error}'
             self._config_load_error = msg
             log.error(msg)
         return {}
@@ -208,17 +204,17 @@ class ModSource(object):
         if this_version is None:
             return False
 
-        version_tmpath = os.path.join(self.backup_path, this_version)
+        version_tmp_path = os.path.join(self.backup_path, this_version)
 
         # not yet backed up: move current version to temp
-        if not os.path.isdir(version_tmpath):
+        if not os.path.isdir(version_tmp_path):
             log.info('backing up %s %s', self.name, this_version)
             os.makedirs(self.backup_path, exist_ok=True)
-            os.rename(self.path, version_tmpath)
+            os.rename(self.path, version_tmp_path)
 
         # if backed up: remove the current package
         else:
-            log.info('backed up already!\n' '    removing: %s %s', self.name, this_version)
+            log.info('backed up already!\n    removing: %s %s', self.name, this_version)
             self.remove()
 
         return not os.path.isdir(self.path)
@@ -295,12 +291,7 @@ class ModSourceCheckThread(QtCore.QThread):
     data_fetched = QtCore.Signal(dict)
     update_error = QtCore.Signal(str)
 
-    def __init__(
-        self,
-        parent: QtCore.QObject,
-        mod_source: ModSource | None = None,
-        check_url: str | None = None
-    ):
+    def __init__(self, parent: QtCore.QObject, mod_source: ModSource | None = None, check_url: str | None = None):
         super(ModSourceCheckThread, self).__init__(parent)
         self.mod_source = mod_source
         self.check_url = check_url
@@ -376,7 +367,7 @@ def get_remote_cfg(update_url, main_branch=None):
 
 def get_github_cfg(url):
     """
-    For githup we should look at the "latest" release first.
+    For GitHub we should look at the "latest" release first.
     Then all the releases.
     And only then at the raw main branch settings file.^
     """
@@ -453,8 +444,8 @@ class ModSourceFetchThread(QtCore.QThread):
         self.failed.emit(str(msg))
         self.quit()
 
-    def _download_status(self, blocknum, blocksize, fullsize):
-        """Used as 'reporthook' callback for url request"""
+    def _download_status(self, blocknum, blocksize, full_size):
+        """Used as 'report-hook' callback for url request"""
         if not blocknum:
             return
 
@@ -462,8 +453,8 @@ class ModSourceFetchThread(QtCore.QThread):
 
         if not self._download_size:
             # not all headers contain a "content-length"
-            if fullsize != -1:
-                self._download_size = fullsize
+            if full_size != -1:
+                self._download_size = full_size
             elif self.remote_data is not None and 'zip_size' in self.remote_data:
                 self._download_size = self.remote_data.get('zip_size')
 
@@ -502,7 +493,7 @@ def fetch(mod_source, version, url=None, status_cb=None, download_cb=None):
         return
 
     pack_basename = '%s.zip' % version
-    temp_packpath = os.path.join(mod_source.backup_path, pack_basename)
+    tmp_pack_path = os.path.join(mod_source.backup_path, pack_basename)
     temp_new_version = os.path.join(mod_source.backup_path, version)
 
     if not os.path.isdir(temp_new_version):
@@ -512,14 +503,14 @@ def fetch(mod_source, version, url=None, status_cb=None, download_cb=None):
         os.makedirs(mod_source.backup_path, exist_ok=True)
 
         if update_url.startswith('http') or 'github.com/' in update_url:
-            download_update(update_url, pack_basename, temp_packpath, download_cb)
+            download_update(update_url, pack_basename, tmp_pack_path, download_cb)
         else:
-            copy_update(update_url, pack_basename, temp_packpath)
+            copy_update(update_url, pack_basename, tmp_pack_path)
 
         if status_cb is not None:
             status_cb(MSG_UNPACK % (mod_source.name, version))
 
-        unpack_update(temp_packpath, temp_new_version)
+        unpack_update(tmp_pack_path, temp_new_version)
 
     new_version_dir = get_root_path(temp_new_version)
 
@@ -548,7 +539,7 @@ def backup_version(mod_source: ModSource, old_version):
         raise RuntimeError(MSG_BACKUP_ERROR % old_version) from Exception
 
 
-def download_update(update_url, pack_basename, temp_packpath, callback=None):
+def download_update(update_url, pack_basename, tmp_pack_path, callback=None):
     if 'github.com/' in update_url:
         owner, repo = a2download.get_github_owner_repo(update_url)
         update_url = '/'.join(['https://github.com', owner, repo, 'archive'])
@@ -558,38 +549,38 @@ def download_update(update_url, pack_basename, temp_packpath, callback=None):
     from urllib import request
 
     try:
-        request.FancyURLopener().retrieve(update_url, temp_packpath, callback)
+        request.urlretrieve(update_url, tmp_pack_path, callback)
 
     except Exception as error:
         log.error(traceback.format_exc().strip())
         raise RuntimeError('Error retrieving package (%s)...\n  %s' % (update_url, error))
 
 
-def copy_update(update_path, pack_basename, temp_packpath):
+def copy_update(update_path, pack_basename, tmp_pack_path):
     if not os.path.exists(update_path):
         raise RuntimeError(MSG_UPDATE_URL_INVALID % update_path)
 
     try:
         remote_path = os.path.join(update_path, pack_basename)
-        shutil.copy2(remote_path, temp_packpath)
-    except Exception as error:
+        shutil.copy2(remote_path, tmp_pack_path)
+    except Exception:
         log.error(traceback.format_exc().strip())
         raise RuntimeError(MSG_COPY_ERROR % update_path)
 
 
-def unpack_update(temp_packpath, temp_new_version):
+def unpack_update(tmp_pack_path, temp_new_version):
     import zipfile
 
     try:
-        with zipfile.ZipFile(temp_packpath) as tmp_zip:
+        with zipfile.ZipFile(tmp_pack_path) as tmp_zip:
             for filename in tmp_zip.namelist():
                 tmp_zip.extract(filename, temp_new_version)
-    except zipfile.BadZipFile as error:
-        os.remove(temp_packpath)
+    except zipfile.BadZipFile:
+        os.remove(tmp_pack_path)
         log.error(traceback.format_exc().strip())
-        raise RuntimeError('Error Unpacking Update! (%s)' % temp_packpath)
+        raise RuntimeError('Error Unpacking Update! (%s)' % tmp_pack_path)
 
-    os.remove(temp_packpath)
+    os.remove(tmp_pack_path)
 
 
 def get_root_path(temp_new_version):
@@ -612,7 +603,7 @@ def create_dir(name):
 
 
 def get_default_package_cfg():
-    a2 = a2core.A2Obj.inst()
+    a2 = a2core.get()
     cfg = a2util.json_read(os.path.join(a2.paths.defaults, 'default_package.json'))
     return cfg
 
@@ -632,6 +623,5 @@ def clear_source_path(mod_source: ModSource, status_cb=None):
         mod_source.remove()
     except PermissionError as error:
         raise PermissionError(
-            'Cannot clear target package path!\n'
-            f'Please make sure this path is not blocked!\n\n  {mod_source.path}'
+            f'Cannot clear target package path!\nPlease make sure this path is not blocked!\n\n  {mod_source.path}'
         ) from error

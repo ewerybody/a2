@@ -1,12 +1,13 @@
 from functools import partial
-from a2qt import QtGui, QtCore, QtWidgets
+from PySide6 import QtGui, QtCore, QtWidgets
 
+import a2log
 import a2mod
 import a2uic
 import a2ctrl
 import a2core
 
-log = a2core.get_logger(__name__)
+log = a2log.get(__name__)
 _CFG_PREFIX = 'modlist_'
 SHOW_ENABLED = 'show_enabled_only'
 ARRANG_PACKG = 'arrange_by_package'
@@ -23,7 +24,7 @@ class A2ModuleList(QtWidgets.QWidget):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.a2 = a2core.A2Obj.inst()
+        self.a2 = a2core.get()
         self._setup_ui()
         self.selection = None
 
