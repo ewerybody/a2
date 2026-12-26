@@ -1,8 +1,8 @@
-import os
 import json
+import os
 import urllib.request
-from typing import Any, Callable
-
+from collections.abc import Callable
+from typing import Any
 
 import a2log
 
@@ -26,7 +26,7 @@ def read(url: str, progress_callback: Callable | None = None, size: int | None =
     return read_raw(url, progress_callback, size).decode()
 
 
-def read_json(url: str, progress_callback: Callable | None = None) -> Any:
+def read_json(url: str, progress_callback: Callable | None = None) -> dict[str, Any]:
     """Fetch the contents of a URL and return them as a parsed JSON object.
 
     :param url: The URL to fetch. The response is expected to be valid JSON.
@@ -52,18 +52,17 @@ def read_raw(url: str, progress_callback: Callable | None = None, size: int | No
     :param size: If given, read only this many bytes from the response instead
         of consuming the full body. Must be an :class:`int`.
     :return: The raw response body as bytes.
-    :raises RuntimeError: If ``size`` is provided but is not an :class:`int`.
+    :raises T: If ``size`` is provided but is not an :class:`int`.
     :raises urllib.error.URLError: If the URL cannot be reached.
     """
     if progress_callback is None:
         progress_callback = _backup_report
     request = urllib.request.Request(url, headers=_HEADERS)
-    block_nr = 0
     with urllib.request.urlopen(request) as response:
         total = int(response.headers.get('Content-Length', -1))
         if size is not None:
             if not isinstance(size, int):
-                raise RuntimeError('Value `size` needs to be Integer!')
+                raise TypeError('Value `size` needs to be Integer!')
             return response.read(size)
 
         chunks = []
@@ -132,7 +131,6 @@ def _backup_report(current: int, total: int) -> None:
 
 if __name__ == '__main__':
     import pytest
-
     from test import test_a2dl
 
     pytest.main([test_a2dl.__file__, '-v'])

@@ -1,8 +1,8 @@
 import json
-import pytest
 import urllib.error
 
 import a2dl
+import pytest
 
 RAW_REPO = 'https://raw.githubusercontent.com/ewerybody/a2'
 BRANCH = 'master'  # that's gonna change!
@@ -36,8 +36,8 @@ class Test:
         assert len(data) == 16
 
     def test_read_raw_size_bad_type(self):
-        with pytest.raises(RuntimeError, match='Integer'):
-            a2dl.read_raw(TEST_URL_TEXT, size='a lot')  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match='Integer'):
+            a2dl.read_raw(TEST_URL_TEXT, size='a lot')  # ty: ignore[invalid-argument-type]
 
     def test_progress_callback(self):
         """Progress callback should be called at least once with sane values."""
@@ -73,7 +73,7 @@ class Test:
         """Reported byte counts should never go backwards."""
         calls = []
         a2dl.read_raw(TEST_URL_TEXT, progress_callback=lambda c, t: calls.append(c))
-        for a, b in zip(calls, calls[1:]):
+        for a, b in zip(calls, calls[1:]):  # noqa: RUF007
             assert b >= a
 
     def test_broken_url(self):
