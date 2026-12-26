@@ -2,13 +2,13 @@
 Functionality all around managing the Autohotkey runtime of a2.
 """
 
-import os
 import enum
+import os
 import subprocess
 
 import a2ahk
-import a2log
 import a2core
+import a2log
 import a2path
 import a2util
 
@@ -20,6 +20,7 @@ EDIT_DISCLAIMER = a2core.EDIT_DISCLAIMER
 ERROR_DUP_VALUE = 'Value name already collected!!\n  module: %s\n  value name: %s'
 ERROR_EMPTY_NAME = 'Empty variable name!!\n  module: %s\n  value name: %s'
 SCOPE_PREFIX = '\n#HotIf'
+
 
 class Scope:
     glob = '0'
@@ -36,7 +37,7 @@ class IncludeType(enum.Enum):
     exit = 6
 
 
-class _Collection(object):
+class _Collection:
     def __init__(self, a2_instance=None):
         if a2_instance is None:
             self.a2 = a2core.get()
@@ -65,7 +66,7 @@ class _Collection(object):
         return EDIT_DISCLAIMER.format(self.name, self.get_content())
 
 
-class IncludeDataCollector(object):
+class IncludeDataCollector:
     def __init__(self):
         self.a2 = a2core.get()
         self.a2.fetch_modules()
@@ -86,7 +87,7 @@ class IncludeDataCollector(object):
 
             source = self.a2.module_sources.get(source_name.lower())
             if source is None:
-                log.debug('Source: "%s" is enabled but missing!' % source_name)
+                log.debug('Source: "%s" is enabled but missing!', source_name)
                 continue
 
             if self.source_libs:
@@ -151,7 +152,7 @@ class IncludeDataCollector(object):
 
 class VariablesCollection(_Collection):
     def __init__(self, a2obj_instance=None):
-        super(VariablesCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'variables'
         self._data = {}
 
@@ -181,7 +182,7 @@ class VariablesCollection(_Collection):
     def get_content(self):
         content = ''
         for var_name, value in sorted(self.data.items(), key=lambda k: k[0].lower()):
-            content += 'global %s := %s\n' % (var_name, a2ahk.py_value_to_ahk_string(value))
+            content += f'global {var_name} := {a2ahk.py_value_to_ahk_string(value)}\n'
         return content
 
     @property
@@ -197,7 +198,7 @@ class IncludesCollection(_Collection):
     """
 
     def __init__(self, a2obj_instance=None):
-        super(IncludesCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'includes'
         self.include_paths = []
 
@@ -214,14 +215,14 @@ class IncludesCollection(_Collection):
         for include_type, include_dir in paths:
             includes = self.a2.db.get(include_type, mod.key) or []
             if not isinstance(includes, list):
-                log.warning('%s: includes "%s" not a list: %s' % (mod.key, include_type, includes))
+                log.warning('%s: includes "%s" not a list: %s', mod.key, include_type, includes)
                 includes = [includes]
 
             for include in includes:
                 self.include_paths.append(os.path.join(include_dir, include))
 
     def get_content(self):
-        return '#include ..\n' + '\n'.join(['#include %s' % p for p in self.include_paths])
+        return '#include ..\n' + '\n'.join([f'#include {p}' for p in self.include_paths])
 
     @property
     def has_content(self):
@@ -230,7 +231,7 @@ class IncludesCollection(_Collection):
 
 class HotkeysCollection(_Collection):
     def __init__(self, a2obj_instance=None):
-        super(HotkeysCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'hotkeys'
 
         self.hotkeys_global = {}
@@ -291,13 +292,12 @@ class HotkeysCollection(_Collection):
                 continue
             self._scope_types[scope_type][scope_string].setdefault(key, []).append((command, mod))
 
-
     def get_content(self):
         # write global hotkey text
         content = f'{SCOPE_PREFIX}\n'
         content += self._create_hotkey_code(self.hotkeys_global)
         # write the scoped stuff
-        for mode, scope_dict in self._scope_types.items():
+        for scope_dict in self._scope_types.values():
             for scope, hotkey_data in scope_dict.items():
                 content += f'{scope}\n'
                 content += self._create_hotkey_code(hotkey_data)
@@ -306,7 +306,7 @@ class HotkeysCollection(_Collection):
 
     @property
     def has_content(self):
-        return any([d != {} for d in [self.hotkeys_global, self.hotkeys_scope_incl, self.hotkeys_scope_excl]])
+        return any(d != {} for d in (self.hotkeys_global, self.hotkeys_scope_incl, self.hotkeys_scope_excl))
 
     @staticmethod
     def _create_hotkey_code(hotkey_data):
@@ -326,14 +326,14 @@ class HotkeysCollection(_Collection):
 
 class InitCollection(_Collection):
     def __init__(self, a2obj_instance=None):
-        super(InitCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'init'
         self.init_code = ''
 
     def gather(self, mod):
         init_calls = self.a2.db.get('init_calls', mod.key) or []
         if init_calls:
-            self.init_code += '    ; %s\n' % mod.key
+            self.init_code += f'    ; {mod.key}\n'
             for call in init_calls:
                 call = '    ' + call.replace('\n', '\n    ')
                 if not call.endswith('\n'):
@@ -350,14 +350,14 @@ class InitCollection(_Collection):
 
 class ExitCollection(_Collection):
     def __init__(self, a2obj_instance=None):
-        super(ExitCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'exit'
         self.exit_code = ''
 
     def gather(self, mod):
         exit_calls = self.a2.db.get('exit_calls', mod.key) or []
         if exit_calls:
-            self.exit_code += '    ; %s\n' % mod.key
+            self.exit_code += f'    ; {mod.key}\n'
             for call in exit_calls:
                 call = '    ' + call.replace('\n', '\n    ')
                 if not call.endswith('\n'):
@@ -382,7 +382,7 @@ class SourceLibsCollection(_Collection):
     """
 
     def __init__(self, a2obj_instance=None):
-        super(SourceLibsCollection, self).__init__(a2obj_instance)
+        super().__init__(a2obj_instance)
         self.name = 'source_libs'
         self.includes = []
 
@@ -400,7 +400,7 @@ class SourceLibsCollection(_Collection):
         self.includes.extend(names)
 
     def get_content(self):
-        return '\n'.join(['#include %s' % p for p in self.includes])
+        return '\n'.join([f'#include {p}' for p in self.includes])
 
     @property
     def has_content(self):
@@ -505,7 +505,7 @@ def get_a2_runtime_pid():
     :rtype: str
     """
     wmic_out = subprocess.check_output(
-        f'wmic process where name="{a2ahk.EXECUTABLE_NAME}" ' 'get ProcessID,CommandLine',
+        f'wmic process where name="{a2ahk.EXECUTABLE_NAME}" get ProcessID,CommandLine',
         startupinfo=_get_hidden_process_startup_nfo(),
         stderr=subprocess.STDOUT,
     )
@@ -514,7 +514,7 @@ def get_a2_runtime_pid():
     for line in wmic_out[1:-1]:
         if a2ahk.EXECUTABLE_NAME in line.lower():
             cmd, pid = line.rsplit(maxsplit=1)
-            if cmd.endswith('a2.ahk') or cmd.endswith('a2.ahk"'):
+            if cmd.endswith(('a2.ahk', 'a2.ahk"')):
                 return pid
 
 
@@ -538,8 +538,7 @@ def iter_str_or_list(str_or_list):
     if isinstance(str_or_list, str):
         yield str_or_list
     elif isinstance(str_or_list, list):
-        for item in str_or_list:
-            yield item
+        yield from str_or_list
 
 
 if __name__ == '__main__':
