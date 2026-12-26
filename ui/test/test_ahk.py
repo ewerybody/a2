@@ -1,9 +1,10 @@
 """Test the a2ahk module"""
+
 import os
 import uuid
-import pytest
 
 import a2ahk
+import pytest
 
 TEST_CONTENT = """; some random ahk comment
 _a_string := "lorem ipsum... "
@@ -44,6 +45,7 @@ def test_get_set_vars():
     os.remove(test_file)
     assert not os.path.isfile(test_file)
 
+
 def test_get_set_vars_new_file():
     test_file = _get_test_ahk_path()
     assert not os.path.isfile(test_file)
@@ -55,6 +57,7 @@ def test_get_set_vars_new_file():
         assert vars[key] == value
         os.remove(test_file)
         assert not os.path.isfile(test_file)
+
 
 def test_create_vars():
     """Test adding lines to files or re-using last empty line."""
@@ -68,6 +71,7 @@ def test_create_vars():
         ahk_vars = a2ahk.get_variables(test_file)
         assert ahk_vars[key] == value
 
+
 def test_string_convert():
     result = a2ahk.convert_string_to_type('string')
     assert isinstance(result, str)
@@ -79,19 +83,21 @@ def test_string_convert():
     result = a2ahk.convert_string_to_type('345243.')
     assert isinstance(result, float)
 
+
 def test_py_value_to_string():
     for item, result in [
         (True, 'true'),
         (False, 'false'),
         ('String', '"String"'),
-        ('escaped "String"', "'escaped \"String\"'"),
+        ('escaped "String"', '\'escaped "String"\''),
         (0.333, '0.333'),
         (1337, '1337'),
         (['something', 42, 13.37], '["something", 42, 13.37]'),
-        ({'abc': 123, 'def': 'poop'}, 'Map("abc", 123, "def", "poop")')
+        ({'abc': 123, 'def': 'poop'}, 'Map("abc", 123, "def", "poop")'),
     ]:
         converted = a2ahk.py_value_to_ahk_string(item)
         assert converted == result
+
 
 def test_ensure_ahk_ext():
     base = str(uuid.uuid4())
@@ -100,9 +106,11 @@ def test_ensure_ahk_ext():
     assert parts[0] == base
     assert parts[1] == a2ahk.EXTENSION
 
+
 def test_call_lib_cmd():
     win_startup_path = a2ahk.call_lib_cmd('get_win_startup_path')
     assert isinstance(win_startup_path, str)
+
 
 def test_var_names():
     legal_names = ('a', 'ABC', 'snake_case', '_____lol', '1name')

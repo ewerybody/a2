@@ -1,6 +1,5 @@
-import pytest
-
 import a2output
+import pytest
 
 
 def test_get_set_vars():

@@ -4,9 +4,9 @@ Headless tests for a2 core — no Qt / PySide6 required.
 Run with:  pytest ui/test/test_core.py
 """
 import os
-import pytest
 
 import a2core
+import pytest
 
 
 def _reset_a2_singleton():

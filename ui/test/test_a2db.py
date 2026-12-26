@@ -1,9 +1,8 @@
-import os
 import logging
+import os
 import uuid
 
 import a2db
-
 
 logging.basicConfig()
 log = logging.getLogger(__name__)

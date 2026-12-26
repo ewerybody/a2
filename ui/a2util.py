@@ -2,17 +2,15 @@
 Misc functions - gathered from the a2core module.
 This is all too random to be core.
 """
-import re
 import os
-import time
+import re
 import stat
 import string
+import time
+from pathlib import Path
 from typing import Any
 
-from pathlib import Path
-
 import a2core
-
 
 UTF8_CODEC = 'utf-8-sig'
 JSON_INDENT = 2
@@ -139,7 +137,7 @@ def json_write(path: str | Path, data: dict[str, Any]) -> None:
 
 def get_date():
     now = time.localtime()
-    return '%i %i %i' % (now.tm_year, now.tm_mon, now.tm_mday)
+    return f'{now.tm_year} {now.tm_mon} {now.tm_mday}'
 
 
 def surf_to(url: str):
@@ -184,12 +182,12 @@ def explore(path):
     elif os.path.isfile(path):
         args = ['/select,', path]
     else:
-        raise FileNotFoundError('Cannot explore to path "%s"' % path)
+        raise FileNotFoundError(f'Cannot explore to path "{path}"')
 
     start_process_detached(EXPLORER_PATH, args)
 
 
-def unroll_seconds(value: float | int, decimals=2) -> str:
+def unroll_seconds(value: float, decimals=2) -> str:
     """
     Convert a number of seconds to easily readable values like
     2 minutes
@@ -219,7 +217,7 @@ def unroll_seconds(value: float | int, decimals=2) -> str:
         v = int(v)
     if v != 1.0:
         name += 's'
-    return '%s %s' % (v, name)
+    return f'{v} {name}'
 
 
 def start_process_detached(path, args=None, working_dir=None) -> tuple[bool, int]:

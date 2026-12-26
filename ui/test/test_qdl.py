@@ -1,7 +1,6 @@
-"""test_qdl"""
 import json
-import pytest
 
+import pytest
 import qdl
 
 TEST_URL_JSON = 'https://raw.githubusercontent.com/ewerybody/a2/master/package.json'
